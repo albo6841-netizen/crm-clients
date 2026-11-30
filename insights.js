@@ -3,6 +3,7 @@
 (function (root) {
   const LATE_DAYS = 30;    // retard de paiement qui mérite une alerte
   const VISIT_DAYS = 21;   // temps sans visite qui mérite une alerte
+  const RETURN_DAYS = 7;   // retour client (חזרה) ouvert depuis trop longtemps
 
   const dayNum = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
   function daysBetween(from, to) {
@@ -42,25 +43,28 @@
     return h.length ? h[0].date : '';
   }
 
-  // Alertes : une ligne par client. La raison la plus importante en tête (retard de paiement, puis visite, puis GPS),
+  // Alertes : une ligne par client. La raison la plus importante en tête (retard de paiement, retour ouvert, visite, GPS),
   // les autres raisons du même client dans « more » (rien n'est caché, le client n'est pas répété).
-  function suggestions({ stores, tasks, lateDays, today }) {
+  // returnDays(id) : jours d'attente du plus vieux retour ouvert du client (null = aucun) — facultatif
+  function suggestions({ stores, tasks, lateDays, returnDays, today }) {
     const out = [];
     for (const s of stores || []) {
       const late = Number(lateDays ? lateDays(s.id) : 0) || 0;
+      const ret = returnDays ? returnDays(s.id) : null;
       const lv = lastVisit(s, tasks);
       const since = lv ? daysBetween(lv, today) : null;
       const reasons = [];
       if (late >= LATE_DAYS) reasons.push({ kind: 'late', days: late, text: 'יתרה בפיגור של ' + late + ' ימים' });
+      if (ret != null && ret >= RETURN_DAYS) reasons.push({ kind: 'return', days: ret, text: 'חזרה פתוחה כבר ' + ret + ' ימים' });
       if (since != null && since >= VISIT_DAYS) reasons.push({ kind: 'visit', days: since, text: 'לא בוקר כבר ' + since + ' ימים' });
       if (!hasGps(s)) reasons.push({ kind: 'gps', days: null, text: 'חסר מיקום למפה' });
       if (reasons.length) out.push(Object.assign({ store: s, more: reasons.slice(1) }, reasons[0]));
     }
-    const rank = { late: 0, visit: 1, gps: 2 };
+    const rank = { late: 0, return: 1, visit: 2, gps: 3 };
     return out.sort((a, b) => rank[a.kind] - rank[b.kind] || (b.days || 0) - (a.days || 0));
   }
 
-  const api = { LATE_DAYS, VISIT_DAYS, daysBetween, localDay, hasGps, isVisit, visitHistory, lastVisit, suggestions };
+  const api = { LATE_DAYS, VISIT_DAYS, RETURN_DAYS, daysBetween, localDay, hasGps, isVisit, visitHistory, lastVisit, suggestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Insights = api;
 })(typeof self !== 'undefined' ? self : this);

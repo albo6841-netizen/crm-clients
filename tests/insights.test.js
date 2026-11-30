@@ -103,3 +103,22 @@ test('suggestions : un seul client, raison principale + raisons secondaires', ()
   const one = I.suggestions({ stores: [{ id: 'y', name: 'Y', gps: '32,34' }], tasks: [], lateDays: () => 40, today: '2026-11-01' });
   assert.deepEqual(one[0].more, []);
 });
+
+// Retours clients (חזרות) : un retour ouvert depuis 7 jours ou plus mérite une alerte
+test('alertes : retour ouvert ≥ 7 j, après le retard de paiement et avant la visite', () => {
+  const RET = { a: 9, b: 12, c: 6 };   // a : rien d'autre ; b : aussi pas visité 31 j ; c : 6 j = pas encore
+  const s = I.suggestions({ stores: STORES, tasks: [], lateDays: id => LATE[id] || 0, returnDays: id => RET[id] ?? null, today: '2026-11-01' });
+  assert.deepEqual(s.map(x => [x.store.id, x.kind, x.days]), [
+    ['d', 'late', 45], ['b', 'return', 12], ['a', 'return', 9], ['c', 'gps', null], ['f', 'gps', null]
+  ]);
+  const b = s.find(x => x.store.id === 'b');
+  assert.equal(b.text, 'חזרה פתוחה כבר 12 ימים');
+  assert.deepEqual(b.more.map(m => m.kind), ['visit']);
+  assert.equal(I.RETURN_DAYS, 7);
+});
+
+test('alertes : sans information sur les retours, rien ne change', () => {
+  const a = I.suggestions({ stores: STORES, tasks: [], lateDays: id => LATE[id] || 0, today: '2026-11-01' });
+  const b = I.suggestions({ stores: STORES, tasks: [], lateDays: id => LATE[id] || 0, returnDays: () => null, today: '2026-11-01' });
+  assert.deepEqual(a.map(x => x.store.id), b.map(x => x.store.id));
+});

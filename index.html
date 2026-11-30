@@ -15,6 +15,7 @@
 <script src="./ledger.js"></script>
 <script src="./tour.js"></script>
 <script src="./insights.js"></script>
+<script src="./returns.js"></script>
 <script src="./delivery-core.js"></script>
 <script src="./route-plan.js"></script>
 <style>
@@ -181,6 +182,18 @@
   .u-progress.light{background:#e6eeec;margin:10px 0 6px} .u-progress.light i{background:#0d4d4d}
   .u-dlprob{background:#fdf2ee;color:#8a3a2a;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:15px}
   .u-tone-warn{color:#8a5a12;font-weight:700} .u-tone-ok{color:#1f6b52}
+  /* חזרות : retours clients */
+  .ret-card{background:#fff;border:1px solid #dde5de;border-radius:18px;padding:16px;margin:10px 0}
+  .u-card .ret-card{border-color:#e6ece8;background:#fbfcfb}
+  .ret-card h3{margin:0;font-size:17px}
+  .ret-items{margin:8px 0 4px;white-space:pre-line;font-size:16px;color:#16302f}
+  .ret-done{margin-top:10px;padding:10px 12px;border-radius:12px;background:#edf3e8;color:#1f4d3a;font-size:15px}
+  .ret-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+  .ret-st{font-size:13px;font-weight:700;padding:4px 8px;border-radius:7px;white-space:nowrap}
+  .ret-st.open{background:#fbf1de;color:#8a5a12} .ret-st.handled{background:#e6efee;color:#0d4d4d} .ret-st.closed{background:#f1f1ee;color:#5d6b66}
+  .ret-drivers{margin-top:34px;padding-top:4px;border-top:1px solid #dde5e4}
+  .u-nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:7px;border-radius:999px;background:#e9b44c;color:#16302f;font:800 13px/20px Assistant,sans-serif;text-align:center;font-style:normal}
+  .u-mnav button{position:relative} .u-mnav .u-nbadge{position:absolute;top:0;inset-inline-start:calc(50% + 6px);margin:0}
   .u-more{color:#5d7473}
   .u-sug{display:flex;align-items:center;gap:12px;padding:17px 0;border-bottom:1px solid #e5ebe5} .u-sug:last-child{border:0}
   .u-sym{width:36px;height:36px;display:grid;place-items:center;flex-shrink:0;background:#eef2e4;border-radius:12px;font-weight:800;color:#0d4d4d}
@@ -593,6 +606,7 @@ const state = {
   filterType:'', filterVisit:false,
   form: JSON.parse(JSON.stringify(BLANK)),
   isDesktop: window.matchMedia('(min-width:900px)').matches,
+  returns: [], retAllClosed:false,
   stores: [], tasks: [], trips: [], drivers: [], dproofs: [], ddocs: [], dnotes: [], dsigs: [], dlinks: [], linkUrls: {}, noAccess:null, mdocs: [], mclients: [], msync: null, mstate:'loading', merr:'', mloadedAt:null, moneyFilter:'open', moneyAll:false, moneyQuery:'', ledgerAll:false, selTrip:null, taskFilter:'open', taskModal:null,
   route: { date:'', startAddr:'', endAddr:'', tripId:'', startTime:'', computed:null, computing:false },
   tour: { mode:'list', allPast:false },
@@ -717,13 +731,14 @@ async function logout(){ await sb.auth.signOut(); }
 const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה']];
 function navActive(){
   const t=state.tab;
-  if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks'})[state.profileBack] || 'list';
+  if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries'})[state.profileBack] || 'list';
   if(t==='trip'){ const tr=state.trips.find(x=>x.id===state.selTrip); return tr&&tr.kind==='delivery'?'deliveries':'tasks'; }
   return t;
 }
 function navButtons(mobile){
-  const a=navActive();
-  return NAVS.map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}</button>`).join('');
+  const a=navActive(), nRet=Returns.myActions(state.returns, meId());   // retours qui attendent une action de moi
+  const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>` : '';
+  return NAVS.map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
 }
 function sidebar(){
   return `<aside class="u-side">
@@ -831,9 +846,9 @@ function screenToday(){
       <button class="u-btn u-full" data-t-newday>＋ תכנון יום</button></section>`;
   }
 
-  const sugs=Insights.suggestions({ stores:state.stores, tasks:state.tasks, lateDays:lateDaysOf, today:d });
+  const sugs=Insights.suggestions({ stores:state.stores, tasks:state.tasks, lateDays:lateDaysOf, returnDays:id=>Returns.openDays(state.returns,id,d), today:d });
   const sugShown=state.sugAll?sugs:sugs.slice(0,6);
-  const sugTab={ late:'account', visit:'summary', gps:'details' };
+  const sugTab={ late:'account', return:'summary', visit:'summary', gps:'details' };
   const sugRows=sugShown.map(x=>`<div class="u-sug"><span class="u-sym" aria-hidden="true">${x.kind==='gps'?'⌖':'!'}</span>
       <div class="u-grow"><h3>${esc(x.store.name)}</h3><div class="u-muted">${esc(x.text)}${(x.more||[]).length?' · <span class="u-more">גם: '+x.more.map(m=>esc(m.text)).join(' · ')+'</span>':''}</div></div>
       <button class="u-btn" data-sug="${x.store.id}" data-sugtab="${sugTab[x.kind]}">בדיקה</button></div>`).join('');
@@ -847,6 +862,7 @@ function screenToday(){
     <div class="u-dash">
       <div>${hero}
         ${dlTrips.length?`<div class="u-sechead"><h2>מעקב משלוחים</h2><button class="u-link" data-nav="deliveries">כל המשלוחים</button></div>${dlTrips.map(homeDlCard).join('')}`:''}
+        ${homeReturnsHtml()}
         <div class="u-sechead"><h2>המשימות שלי${open.length?' <span class="u-badge">'+open.length+'</span>':''}</h2><button class="u-link" data-addtask>＋ הוספה</button></div>
         <div class="u-card pad0">${shown.length?shown.map(taskLine).join(''):'<div class="u-empty">אין משימות פתוחות</div>'}</div>
       </div>
@@ -854,7 +870,7 @@ function screenToday(){
         <div class="u-sechead" style="margin-top:0"><h2>כדאי לשים לב</h2><span class="u-badge">${sugs.length}</span></div>
         <div class="u-card pad0">${sugRows||'<div class="u-empty">הכל מסודר — אין מה לבדוק</div>'}</div>
         ${sugs.length>6?`<button class="u-btn ghost u-full" data-sugall>${state.sugAll?'הצגת פחות':'הצגת כל '+sugs.length+' ההמלצות'}</button>`:''}
-        <div class="u-help">כל המלצה מוסברת: איחור של 30 יום בתשלום, ביקור לפני יותר מ־21 יום או מיקום חסר. לקוח מופיע פעם אחת, עם כל הסיבות. אין שינוי אוטומטי במסלול.${!mReady()?' התראות על פיגור בתשלום לא מוצגות כרגע: '+mNA()+'.':''}</div>
+        <div class="u-help">כל המלצה מוסברת: איחור של 30 יום בתשלום, חזרה פתוחה יותר מ־7 ימים, ביקור לפני יותר מ־21 יום או מיקום חסר. לקוח מופיע פעם אחת, עם כל הסיבות. אין שינוי אוטומטי במסלול.${!mReady()?' התראות על פיגור בתשלום לא מוצגות כרגע: '+mNA()+'.':''}</div>
       </div>
     </div>
     <div class="u-mobfoot"><span class="ltr">${esc(state.user?state.user.email:'')}</span><br><button data-act="export">גיבוי</button> · <button data-act="logout">התנתקות</button></div>`;
@@ -1094,7 +1110,7 @@ function screenProfile(){
   const s=state.stores.find(x=>x.id===state.sel);
   if(!s){ state.tab='list'; return screenClients(); }
   state.form=JSON.parse(JSON.stringify(s)); if(!state.form.emails||!state.form.emails.length) state.form.emails=[''];
-  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול']})[state.profileBack] || ['list','כל הלקוחות'];
+  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול'],deliveries:['deliveries','חזרות']})[state.profileBack] || ['list','כל הלקוחות'];
   const phone=(s.phone||'').trim()||(s.phone2||'').trim(), nav=custNavUrl(s), tab=state.profileTab||'summary';
   const tabs=[['summary','סקירה'],['account','חשבון'],['visits','ביקורים'],['details','פרטים']];
   const body = tab==='account'?profileAccount(s) : tab==='visits'?profileVisits(s) : tab==='details'?profileDetails(s) : profileSummary(s);
@@ -1122,6 +1138,7 @@ function profileSummary(s){
           <textarea id="vn_text" class="u-field" maxlength="1000" rows="3" placeholder="למשל: קבלת סחורה עד 12:00">${esc(s.visitNotes||'')}</textarea></label>
           <button type="submit" class="u-btn primary u-full" id="vnSave" disabled style="margin:10px 0">שמירה</button></form>
         ${inToday?`<button class="u-btn ghost u-full" disabled>✓ כבר במסלול של היום</button>`:`<button class="u-btn ghost u-full" data-addtoday>＋ הוספה למסלול של היום</button>`}</div>
+      ${clientReturnsHtml(s)}
       ${clientTasksHtml()}
     </div><div>
       <div class="u-card"><h2>איש קשר</h2><p style="margin:0 0 4px">${s.contact?esc(s.contact):'<span class="u-muted">טרם הוזן</span>'}</p>
@@ -2237,6 +2254,224 @@ function deliveryTag(t){
 const dlRow = s => ({ id:s.id, position:s.position, created_at:s.createdAt, delivery_status:s.deliveryStatus||null, problem_resolved_at:s.problemResolvedAt||null });
 
 // Sur une journée SANS livreur : proposer d'en faire une tournée de livraison
+/* ==========================================================================
+   חזרות — retours clients : le commercial note, le bureau traite (fichier de remboursement),
+   celui qui a noté confirme qu'il a vu. Qui / quand : écrit par la base (sql/2026-11-30-retours.sql).
+   ========================================================================== */
+const RET_BUCKET='returns';
+function meId(){ return state.user ? state.user.id : ''; }
+function rowToReturn(r){ return { id:r.id, customerId:r.customer_id, items:r.items||'', reason:r.reason||'other', note:r.note||'', photoPath:r.photo_path||'',
+  createdAt:r.created_at||'', createdBy:r.created_by||'', createdByEmail:r.created_by_email||'',
+  handledAt:r.handled_at||'', handledBy:r.handled_by||'', handledByEmail:r.handled_by_email||'', handledNote:r.handled_note||'',
+  refundPath:r.refund_path||'', refundName:r.refund_name||'', seenAt:r.seen_at||'', seenBy:r.seen_by||'' }; }
+async function loadReturns(){
+  try{
+    const { data, error }=await sb.from('customer_returns').select('*').order('created_at',{ascending:false});
+    if(error){ state.returns=[]; return; }
+    state.returns=(data||[]).map(rowToReturn);
+  }catch(e){ state.returns=[]; }
+}
+const retWho=(email,id)=>Returns.who(email, id, meId());
+// HTML sûr : « par moi » se dit « על ידך » ; un nom en lettres latines est isolé (<bdi>) pour ne pas mélanger l'ordre RTL
+const retBy=(email,id)=> id && id===meId() ? 'על ידך' : 'ע״י <bdi>'+esc(Returns.who(email, id, meId()))+'</bdi>';
+const fileLabel=n=>String(n||'קובץ ההחזר').replace(/\.[A-Za-z0-9]{1,5}$/,'');                     // sans extension (sinon « pdf.123 » à l'envers en RTL)
+function retAgo(iso){ const n=Returns.daysBetween(Returns.localDay(iso), todayStr()); return n==null?'':n<=0?'היום':n===1?'אתמול':'לפני '+n+' ימים'; }
+function retDate(iso){ const d=Returns.localDay(iso); return d?fmtFullDate(d):''; }
+const CAN_SHARE_FILES=(()=>{ try{ return !!(navigator.share && navigator.canShare && navigator.canShare({ files:[new File(['x'],'x.pdf',{ type:'application/pdf' })] })); }catch(e){ return false; } })();
+
+// Une carte de retour (compact = dans la fiche client : sans le nom du client)
+function retCard(r, compact){
+  const c=state.stores.find(s=>s.id===r.customerId), st=Returns.statusOf(r), me=meId();
+  const stLbl={ open:'פתוחה', handled:'טופלה · ממתינה לאישור', closed:'נסגרה' }[st];
+  const by='נרשמה '+retAgo(r.createdAt)+' '+retBy(r.createdByEmail, r.createdBy);
+  const head = compact
+    ? `<div class="u-row"><span class="u-muted">${by}</span><span class="ret-st ${st}">${stLbl}</span></div>`
+    : `<div class="u-row"><h3>${c?`<button class="u-link" data-open="${c.id}" style="font-size:17px;padding:0">${esc(c.name)}</button>`:'לקוח שנמחק'}</h3><span class="ret-st ${st}">${stLbl}</span></div>
+       <div class="u-muted">${[esc((c&&c.city||'').trim()), by].filter(Boolean).join(' · ')}</div>`;
+  const refund = r.refundPath ? `<div class="ret-acts" style="margin-top:8px"><span>📄 ${esc(fileLabel(r.refundName))}</span>
+      <button class="u-btn ghost" data-ret-file="${r.id}" data-kind="refund">פתיחה</button>
+      ${CAN_SHARE_FILES?`<button class="u-btn ghost" data-ret-share="${r.id}">שליחה ללקוח</button>`:''}</div>` : '';
+  const done = r.handledAt ? `<div class="ret-done">✓ טופלה ${retBy(r.handledByEmail, r.handledBy)} · ${retDate(r.handledAt)}
+      ${r.handledNote?`<div style="margin-top:4px;white-space:pre-line">${esc(r.handledNote)}</div>`:''}${refund}
+      ${st==='closed'?`<div class="u-muted" style="margin-top:6px">נסגרה · ${retDate(r.seenAt)}</div>`:''}</div>` : '';
+  let acts='';
+  // ouvert : gros bouton « טופל » pour l'autre personne (le bureau) ; celui qui l'a noté n'a qu'un lien discret
+  if(st==='open') acts=(r.createdBy===me ? `<button class="u-link" data-ret-handle="${r.id}">סימון כטופל</button>` : `<button class="u-btn primary" data-ret-handle="${r.id}">✓ טופל</button>`)
+    +`<button class="u-link" data-ret-edit="${r.id}">עריכה</button><button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
+  else if(Returns.canAck(r, me)) acts=`<button class="u-btn primary" data-ret-ack="${r.id}">✓ ראיתי</button>`;
+  else if(st==='handled') acts=`<span class="u-muted">ממתינה ש־<bdi>${esc(retWho(r.createdByEmail, r.createdBy))}</bdi> יאשר שראה</span><button class="u-link" data-ret-undo="${r.id}">ביטול הסימון</button>`;
+  return `<article class="ret-card">${head}
+    <p class="ret-items">${esc(r.items)}</p>
+    <div class="u-muted">סיבה: ${esc(Returns.reasonLabel(r.reason))}${r.note?' · '+esc(r.note):''}${r.photoPath?` · <button class="u-link" data-ret-file="${r.id}" data-kind="photo" style="padding:0">📷 תמונה</button>`:''}</div>
+    ${done}${acts?`<div class="ret-acts">${acts}</div>`:''}</article>`;
+}
+function returnsSection(){
+  const g=Returns.groups(state.returns, meId());
+  const closedShown=state.retAllClosed?g.closed:g.closed.slice(0,5);
+  const head=(t,n)=>`<div class="u-sechead"><h2>${t}${n?' <span class="u-badge">'+n+'</span>':''}</h2></div>`;
+  const empty=t=>`<div class="u-card u-empty" style="margin-top:0">${t}</div>`;
+  return `<div class="u-dash">
+      <div>
+        ${g.toAck.length?head('טופלו · לאשר שראית',g.toAck.length)+g.toAck.map(r=>retCard(r)).join(''):''}
+        ${head('פתוחות',g.open.length)}${g.open.length?g.open.map(r=>retCard(r)).join(''):empty('אין חזרות פתוחות')}
+      </div>
+      <div>
+        ${g.waiting.length?head('ממתינות לאישור שנראו',g.waiting.length)+g.waiting.map(r=>retCard(r)).join(''):''}
+        ${head('נסגרו',0)}${g.closed.length?closedShown.map(r=>retCard(r)).join('')
+          +(g.closed.length>5?`<button class="u-btn ghost u-full" data-ret-allclosed>${state.retAllClosed?'הצגת פחות':'הצגת כל '+g.closed.length}</button>`:''):empty('עוד אין חזרות סגורות')}
+      </div>
+    </div>
+    <p class="u-help">הסוכן רושם חזרה · במשרד מסמנים „טופל” ומצרפים את קובץ ההחזר אם יש · מי שרשם את החזרה מאשר „ראיתי” והיא נסגרת. חזרה פתוחה יותר מ־7 ימים מופיעה ב„כדאי לשים לב”.</p>`;
+}
+// Accueil : les retours qui attendent une action de moi
+function homeReturnsHtml(){
+  const me=meId(), g=Returns.groups(state.returns, me);
+  const list=g.toAck.concat(g.open.filter(r=>r.createdBy!==me));
+  if(!list.length) return '';
+  const rows=list.slice(0,3).map(r=>{ const c=state.stores.find(s=>s.id===r.customerId), ack=Returns.canAck(r,me);
+    return `<div class="u-sug"><span class="u-sym" aria-hidden="true">⇄</span>
+      <div class="u-grow"><h3>${esc(c?c.name:'לקוח')}</h3><div class="u-muted">${ack?'טופלה · לאשר שראית':'לטפל · '+esc(r.items.slice(0,70))}</div></div>
+      <button class="u-btn" data-nav="deliveries">${ack?'ראיתי':'טיפול'}</button></div>`; }).join('');
+  return `<div class="u-sechead"><h2>חזרות שמחכות לך <span class="u-badge">${list.length}</span></h2><button class="u-link" data-nav="deliveries">כל החזרות</button></div>
+    <div class="u-card pad0">${rows}</div>`;
+}
+// Fiche client (onglet סקירה)
+function clientReturnsHtml(s){
+  const f=Returns.forCustomer(state.returns, s.id);
+  return `<div class="u-card"><div class="u-row"><h2 style="margin:0">חזרות${f.active.length?' · '+f.active.length:''}</h2><button class="u-link" data-ret-new="${s.id}">＋ חזרה חדשה</button></div>
+    ${f.active.length?f.active.map(r=>retCard(r,true)).join(''):'<p class="u-muted" style="margin:8px 0 0">אין חזרות פתוחות</p>'}
+    ${f.closed.length?`<p class="tr-muted" style="margin:14px 0 4px">נסגרו לאחרונה</p>${f.closed.map(r=>`<div class="u-muted" style="padding:3px 0">${retDate(r.createdAt)} · ${esc(r.items.slice(0,70))}</div>`).join('')}
+      ${f.closedTotal>f.closed.length?`<button class="u-link" data-nav="deliveries">כל החזרות</button>`:''}`:''}
+  </div>`;
+}
+
+// ---- fenêtres et actions ----
+function retCustomerOptions(sel){
+  return state.stores.slice().sort((a,b)=>a.name.localeCompare(b.name,'he'))
+    .map(s=>`<option value="${s.id}" ${sel===s.id?'selected':''}>${esc(s.name)}${(s.city||'').trim()?' · '+esc(s.city.trim()):''}</option>`).join('');
+}
+function retReasonChips(cur){ return Object.entries(Returns.REASONS).map(([k,l])=>`<button type="button" class="tr-chip${k===cur?' on':''}" data-reason="${k}" aria-pressed="${k===cur}">${l}</button>`).join(''); }
+function wireReasonChips(sh){ sh.qa('[data-reason]').forEach(b=> b.onclick=()=>sh.qa('[data-reason]').forEach(x=>{ x.classList.toggle('on',x===b); x.setAttribute('aria-pressed',String(x===b)); })); }
+function pickedReason(sh){ const b=sh.q('[data-reason].on'); return b?b.dataset.reason:'other'; }
+async function retUpload(id, kind, file){
+  const path=id+'/'+kind+'-'+uid()+'.'+Returns.safeExt(file.name);
+  try{ const { error }=await sb.storage.from(RET_BUCKET).upload(path, file, { contentType:file.type||'application/octet-stream' }); if(error) throw error; return path; }
+  catch(e){ console.error(e); return null; }
+}
+async function retRemoveFiles(paths){ const p=(paths||[]).filter(Boolean); if(p.length){ try{ await sb.storage.from(RET_BUCKET).remove(p); }catch(e){} } }
+async function retRefresh(msg){ await loadReturns(); render(); if(msg) flash(msg); }
+
+function newReturnSheet(presetCid){
+  const sh=trSheet('חזרה חדשה', `<label for="rtCust">לקוח</label>
+    <select id="rtCust"><option value="">בחירת לקוח…</option>${retCustomerOptions(presetCid||'')}</select>
+    <label for="rtItems">מה חוזר?</label><textarea id="rtItems" maxlength="1000" placeholder="למשל: 2 קרטונים, תוקף 28/11"></textarea>
+    <label>סיבה</label><div class="tr-chips">${retReasonChips('')}</div>
+    <label for="rtNote">הערה · לא חובה</label><input id="rtNote" maxlength="1000">
+    <label for="rtPhoto">תמונה · לא חובה</label><input id="rtPhoto" type="file" accept="image/*">
+    <button class="tr-btn primary tr-full" style="margin-top:20px" data-ok>שמירת החזרה</button>`);
+  wireReasonChips(sh);
+  setTimeout(()=>sh.q(presetCid?'#rtItems':'#rtCust').focus(),60);
+  sh.q('[data-ok]').onclick=async()=>{
+    const cid=sh.q('#rtCust').value, items=sh.q('#rtItems').value.trim(), photo=sh.q('#rtPhoto').files[0];
+    if(!cid){ flash('יש לבחור לקוח'); return; }
+    if(!items){ flash('יש לכתוב מה חוזר'); return; }
+    const btn=sh.q('[data-ok]'); btn.disabled=true; btn.textContent='שומר…';
+    const r=await dbWrite(sb.from('customer_returns').insert({ customer_id:cid, items, reason:pickedReason(sh), note:sh.q('#rtNote').value.trim()||null }));
+    if(!r.ok){ console.error(r.error); flash('החזרה לא נשמרה · אפשר לנסות שוב'); btn.disabled=false; btn.textContent='שמירת החזרה'; return; }
+    let msg='החזרה נשמרה';
+    if(photo){
+      const id=r.data[0].id, path=await retUpload(id,'photo',photo);
+      const u=path ? await dbWrite(sb.from('customer_returns').update({ photo_path:path }).eq('id',id)) : { ok:false };
+      if(!u.ok){ await retRemoveFiles([path]); msg='החזרה נשמרה · התמונה לא עלתה'; }
+    }
+    sh.close(); await retRefresh(msg);
+  };
+}
+function editReturnSheet(id){
+  const r=state.returns.find(x=>x.id===id); if(!r) return;
+  const sh=trSheet('עריכת החזרה', `<label for="rtCust">לקוח</label><select id="rtCust">${retCustomerOptions(r.customerId)}</select>
+    <label for="rtItems">מה חוזר?</label><textarea id="rtItems" maxlength="1000">${esc(r.items)}</textarea>
+    <label>סיבה</label><div class="tr-chips">${retReasonChips(r.reason)}</div>
+    <label for="rtNote">הערה · לא חובה</label><input id="rtNote" maxlength="1000" value="${esc(r.note)}">
+    <button class="tr-btn primary tr-full" style="margin-top:20px" data-ok>שמירה</button>`);
+  wireReasonChips(sh);
+  sh.q('[data-ok]').onclick=async()=>{
+    const items=sh.q('#rtItems').value.trim(); if(!items){ flash('יש לכתוב מה חוזר'); return; }
+    sh.q('[data-ok]').disabled=true;
+    const u=await dbWrite(sb.from('customer_returns').update({ customer_id:sh.q('#rtCust').value, items, reason:pickedReason(sh), note:sh.q('#rtNote').value.trim()||null }).eq('id',id).is('handled_at',null));
+    sh.close();
+    if(!u.ok){ console.error(u.error); return retRefresh('לא נשמר · אולי החזרה כבר טופלה'); }
+    retRefresh('השינויים נשמרו');
+  };
+}
+function handleReturnSheet(id){
+  const r=state.returns.find(x=>x.id===id); if(!r) return;
+  const c=state.stores.find(s=>s.id===r.customerId), mine=r.createdBy===meId();
+  const sh=trSheet('סימון „טופל”', `<p class="tr-muted" style="margin:8px 0 0"><b>${esc(c?c.name:'')}</b> · ${esc(r.items)}</p>
+    <label for="rhNote">מה נעשה? · לא חובה</label><textarea id="rhNote" maxlength="1000" placeholder="למשל: זיכוי 1234 הופק"></textarea>
+    <label for="rhFile">קובץ ההחזר ללקוח · לא חובה</label><input id="rhFile" type="file" accept="application/pdf,image/*">
+    <p class="tr-muted" style="margin:12px 0 0">${mine?'רשמת את החזרה בעצמך: היא תיסגר מיד.':'<bdi>'+esc(retWho(r.createdByEmail, r.createdBy))+'</bdi> יראה שטיפלת, יוכל לפתוח את הקובץ ולשלוח אותו ללקוח, ויאשר שראה.'}</p>
+    <button class="tr-btn primary tr-full" style="margin-top:16px" data-ok>✓ טופל</button>`);
+  sh.q('[data-ok]').onclick=async()=>{
+    const btn=sh.q('[data-ok]'), file=sh.q('#rhFile').files[0];
+    btn.disabled=true; btn.textContent='שומר…';
+    let path=null;
+    if(file){ path=await retUpload(id,'refund',file); if(!path){ flash('הקובץ לא עלה · אפשר לנסות שוב'); btn.disabled=false; btn.textContent='✓ טופל'; return; } }
+    const u=await dbWrite(sb.from('customer_returns').update({ handled_at:new Date().toISOString(), handled_note:sh.q('#rhNote').value.trim()||null,
+      refund_path:path, refund_name:file?file.name.slice(0,200):null }).eq('id',id).is('handled_at',null));
+    sh.close();
+    if(!u.ok){ await retRemoveFiles([path]); console.error(u.error); return retRefresh('לא נשמר · אולי החזרה כבר טופלה'); }
+    retRefresh(mine?'החזרה טופלה ונסגרה':'החזרה סומנה כטופלה');
+  };
+}
+async function ackReturn(id){
+  const u=await dbWrite(sb.from('customer_returns').update({ seen_at:new Date().toISOString() }).eq('id',id).is('seen_at',null));
+  if(!u.ok){ console.error(u.error); return retRefresh(/not_reporter/.test((u.error&&u.error.message)||'')?'רק מי שרשם את החזרה מאשר שראה':'האישור לא נשמר · אפשר לנסות שוב'); }
+  retRefresh('החזרה נסגרה');
+}
+async function undoReturn(id){
+  const r=state.returns.find(x=>x.id===id); if(!r) return;
+  if(!(await uiConfirm('לבטל את הסימון „טופל”? החזרה תחזור לפתוחות'+(r.refundPath?' וקובץ ההחזר יימחק':'')+'.', 'ביטול הסימון'))) return;
+  const u=await dbWrite(sb.from('customer_returns').update({ handled_at:null }).eq('id',id).is('seen_at',null));
+  if(!u.ok){ console.error(u.error); return retRefresh('לא בוטל · אולי החזרה כבר נסגרה'); }
+  await retRemoveFiles([r.refundPath]);
+  retRefresh('החזרה חזרה לפתוחות');
+}
+async function deleteReturn(id){
+  const r=state.returns.find(x=>x.id===id); if(!r) return;
+  if(!(await uiConfirm('למחוק את החזרה? פעולה זו אינה הפיכה.'))) return;
+  const u=await dbWrite(sb.from('customer_returns').delete().eq('id',id).is('handled_at',null));
+  if(!u.ok){ console.error(u.error); return retRefresh('החזרה לא נמחקה'); }
+  await retRemoveFiles([r.photoPath, r.refundPath]);
+  retRefresh('החזרה נמחקה');
+}
+// Ouvre la photo ou le fichier du remboursement (PDF dans le lecteur du CRM, image dans un nouvel onglet)
+async function openReturnFile(id, kind){
+  const r=state.returns.find(x=>x.id===id), path=r&&(kind==='photo'?r.photoPath:r.refundPath);
+  if(!path){ flash('לא נמצא קובץ'); return; }
+  if(/\.pdf$/i.test(path)) return openMorningPdf(null, { bucket:RET_BUCKET, path, title:kind==='photo'?'תמונה':fileLabel(r.refundName) });
+  const { data, error }=await sb.storage.from(RET_BUCKET).createSignedUrl(path, 300);
+  if(error||!data){ flash('לא ניתן לפתוח את הקובץ'); return; }
+  window.open(data.signedUrl,'_blank');
+}
+// Téléphone : le fichier du remboursement part dans le menu de partage (WhatsApp, mail…)
+async function shareReturnFile(id){
+  const r=state.returns.find(x=>x.id===id); if(!r||!r.refundPath) return;
+  const c=state.stores.find(s=>s.id===r.customerId);
+  let file=null;
+  try{ const { data }=await sb.storage.from(RET_BUCKET).download(r.refundPath);
+    if(data) file=new File([data], r.refundName||('החזר.'+Returns.safeExt(r.refundPath)), { type:data.type||'application/pdf' }); }catch(e){}
+  if(!file){ flash('לא ניתן להכין את הקובץ'); return; }
+  const payload={ files:[file], title:'החזר'+(c?' · '+c.name:'') };
+  try{ await navigator.share(payload); }
+  catch(e){
+    if(e && e.name==='AbortError') return;     // l'utilisateur a fermé le menu de partage
+    // le navigateur veut un nouvel appui une fois le fichier prêt
+    const sh=trSheet('שליחה ללקוח', `<p class="tr-muted" style="margin:10px 0 0">הקובץ מוכן.</p><button class="tr-btn primary tr-full" style="margin-top:16px" data-ok>שיתוף</button>`);
+    sh.q('[data-ok]').onclick=async()=>{ try{ await navigator.share(payload); }catch(e2){} sh.close(); };
+  }
+}
+
 function screenDeliveries(){
   const today=todayStr(), trips=deliveryTrips();
   const todays=trips.filter(t=>t.date===today);
@@ -2252,7 +2487,10 @@ function screenDeliveries(){
       <p class="u-muted" style="margin:0 0 14px">${line(t)}</p><button class="u-btn u-full" data-t-open="${t.id}">פתיחת המשלוח ←</button></section>`;
   const pastShown=state.tour.allPast?past:past.slice(0,5);
   return `<div class="tr-screen">
-    ${uHeader('מסלולים לנהגים · נפרדים מהמסלולים של הסוכן','חזרות',`<span style="display:flex;gap:8px"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn primary" data-dl-newtrip>＋ מסלול משלוחים</button></span>`)}
+    ${uHeader('הסוכן רושם · המשרד מטפל · הסוכן מאשר שראה','חזרות',`<button class="u-btn primary" data-ret-new>＋ חזרה חדשה</button>`)}
+    ${returnsSection()}
+    <section class="ret-drivers">
+    <div class="u-sechead"><h2>מסלולי משלוחים לנהגים</h2><span style="display:flex;gap:8px"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn ghost" data-dl-newtrip>＋ מסלול משלוחים</button></span></div>
     <div class="u-dash">
       <div>${todays.length?todays.map(hero).join(''):`<section class="u-hero"><span class="u-badge">היום</span><h2>אין משלוחים היום</h2>
           <p class="u-muted" style="margin:0 0 14px">יוצרים מסלול משלוחים: בוחרים עיר ולקוחות, ואז נהג.</p><button class="u-btn u-full" data-dl-newtrip>＋ מסלול משלוחים</button></section>`}</div>
@@ -2264,6 +2502,7 @@ function screenDeliveries(){
       </div>
     </div>
     <p class="u-help">המסלולים של הסוכן נשארים ב„מסלולים”. כאן רק מסלולים לנהגים: הנהג רואה רק מסלול משלוחים שנשלח אליו.</p>
+    </section>
   </div>`;
 }
 function deliveryAssignCard(t){
@@ -3604,7 +3843,7 @@ function syncRouteMap(){
 function openProfile(id, tab, back){
   const s=state.stores.find(x=>x.id===id); if(!s) return;
   if(back) state.profileBack=back;
-  else if(state.tab!=='profile') state.profileBack = ({trip:'trip',money:'money',today:'today',map:'map'})[state.tab] || 'list';
+  else if(state.tab!=='profile') state.profileBack = ({trip:'trip',money:'money',today:'today',map:'map',deliveries:'deliveries'})[state.tab] || 'list';
   state.tab='profile'; state.sel=id; state.mode='view'; state.profileTab=tab||'summary'; state.ledgerAll=false;
   render(); window.scrollTo(0,0);
   refreshLedgerIfOld(id);
@@ -3652,6 +3891,17 @@ function wire(){
   const search=$('#search');
   if(search) search.oninput=()=>{ state.query=search.value; refreshClientResults(); };
   bindOpen();
+
+  // חזרות (retours clients)
+  all('[data-ret-new]', b=> b.onclick=()=>newReturnSheet(b.dataset.retNew||''));
+  all('[data-ret-handle]', b=> b.onclick=()=>handleReturnSheet(b.dataset.retHandle));
+  all('[data-ret-edit]', b=> b.onclick=()=>editReturnSheet(b.dataset.retEdit));
+  all('[data-ret-del]', b=> b.onclick=()=>deleteReturn(b.dataset.retDel));
+  all('[data-ret-ack]', b=> b.onclick=()=>{ b.disabled=true; ackReturn(b.dataset.retAck); });
+  all('[data-ret-undo]', b=> b.onclick=()=>undoReturn(b.dataset.retUndo));
+  all('[data-ret-file]', b=> b.onclick=()=>openReturnFile(b.dataset.retFile, b.dataset.kind));
+  all('[data-ret-share]', b=> b.onclick=()=>shareReturnFile(b.dataset.retShare));
+  all('[data-ret-allclosed]', b=> b.onclick=()=>{ state.retAllClosed=!state.retAllClosed; render(); });
 
   // tâches
   all('[data-toggletask]', b=> b.onclick=(e)=>{ e.stopPropagation(); toggleTaskDone(b.dataset.toggletask); });
@@ -4092,6 +4342,7 @@ async function enterApp(){
   await reload();
   await loadTasks();
   await loadTrips();
+  await loadReturns();
   await loadDelivery();
   await loadMorning();
   state.loading=false; state.tab='today'; render();
@@ -4112,6 +4363,11 @@ async function enterApp(){
       .on('postgres_changes',{event:'*',schema:'public',table:'trips'}, async ()=>{
         await loadTrips();
         if(['tasks','trip','today','map'].includes(state.tab)) softRender();
+      })
+      // retours clients : le traitement et le « ראיתי » arrivent sans recharger (et le chiffre du menu suit)
+      .on('postgres_changes',{event:'*',schema:'public',table:'customer_returns'}, async ()=>{
+        await loadReturns();
+        softRender();
       })
       // livraisons : photos reçues, notifications, livreurs
       .on('postgres_changes',{event:'*',schema:'public',table:'delivery_proofs'}, deliveryChanged)
@@ -4134,6 +4390,7 @@ function leaveApp(){
   _entered=false;
   if(_channel){ try{ sb.removeChannel(_channel); }catch(e){} _channel=null; }
   if(_channelTasks){ try{ sb.removeChannel(_channelTasks); }catch(e){} _channelTasks=null; }
+  state.returns=[]; state.retAllClosed=false;
   state.stores=[]; state.tasks=[]; state.trips=[]; state.drivers=[]; state.dproofs=[]; state.ddocs=[]; state.dnotes=[]; state.dsigs=[]; state.dlinks=[]; state.linkUrls={}; state.noAccess=null; state.mdocs=[]; state.mclients=[]; state.msync=null; state.mstate='loading'; state.merr=''; state.mloadedAt=null; state.docsBy=new Map(); state.tab='today'; state.sel=null; state.selTrip=null;
 }
 

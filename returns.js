@@ -1,0 +1,71 @@
+/* Retours clients (onglet « חזרות ») : le commercial note un retour, le bureau le traite
+   (avec, si besoin, le fichier du remboursement), puis celui qui l'a noté confirme qu'il a vu.
+   Utilisé par l'écran (window.Returns) et par les tests (require). */
+(function (root) {
+  const REASONS = { expired: 'פג תוקף', damaged: 'פגום / שבור', wrong: 'טעות בהזמנה', other: 'אחר' };
+  const reasonLabel = k => REASONS[k] || REASONS.other;
+
+  // Jour (heure d'Israël) d'un horodatage ISO, et écart en jours entre deux dates AAAA-MM-JJ
+  const IL_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' });
+  function localDay(iso) { const t = Date.parse(iso || ''); return isNaN(t) ? '' : IL_DAY.format(new Date(t)); }
+  const dayNum = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+  function daysBetween(from, to) { return from && to ? Math.round(dayNum(to) - dayNum(from)) : null; }
+
+  // open = noté, pas encore traité ; handled = traité, celui qui l'a noté n'a pas encore confirmé ; closed = confirmé
+  function statusOf(r) { return !r.handledAt ? 'open' : !r.seenAt ? 'handled' : 'closed'; }
+
+  // « ראיתי » : seulement la personne qui a noté le retour, une fois traité
+  function canAck(r, me) { return statusOf(r) === 'handled' && !!me && r.createdBy === me; }
+
+  const byCreated = (a, b) => (a.createdAt || '').localeCompare(b.createdAt || '');
+  const byHandledDesc = (a, b) => (b.handledAt || '').localeCompare(a.handledAt || '');
+  const byClosedDesc = (a, b) => (b.seenAt || b.handledAt || '').localeCompare(a.seenAt || a.handledAt || '');
+
+  function groups(list, me) {
+    const all = list || [];
+    return {
+      open: all.filter(r => statusOf(r) === 'open').sort(byCreated),                          // le plus ancien d'abord
+      toAck: all.filter(r => canAck(r, me)).sort(byHandledDesc),                              // c'est à moi de confirmer
+      waiting: all.filter(r => statusOf(r) === 'handled' && !canAck(r, me)).sort(byHandledDesc), // traité, l'autre doit confirmer
+      closed: all.filter(r => statusOf(r) === 'closed').sort(byClosedDesc),
+    };
+  }
+
+  // Ce qui attend une action de moi : retours notés par quelqu'un d'autre à traiter + mes retours traités à confirmer
+  function myActions(list, me) {
+    return (list || []).filter(r => (statusOf(r) === 'open' && r.createdBy !== me) || canAck(r, me)).length;
+  }
+
+  // Depuis combien de jours le plus vieux retour ouvert du client attend (null = aucun retour ouvert)
+  function openDays(list, customerId, today) {
+    const days = (list || []).filter(r => r.customerId === customerId && statusOf(r) === 'open')
+      .map(r => daysBetween(localDay(r.createdAt), today)).filter(n => n != null);
+    return days.length ? Math.max(...days) : null;
+  }
+
+  // Fiche client : retours en cours (ouverts puis traités) et les 3 derniers fermés
+  function forCustomer(list, customerId) {
+    const mine = (list || []).filter(r => r.customerId === customerId);
+    const open = mine.filter(r => statusOf(r) === 'open').sort(byCreated);
+    const handled = mine.filter(r => statusOf(r) === 'handled').sort(byHandledDesc);
+    const closed = mine.filter(r => statusOf(r) === 'closed').sort(byClosedDesc);
+    return { active: open.concat(handled), closed: closed.slice(0, 3), closedTotal: closed.length };
+  }
+
+  // Nom affiché : « אני » pour moi, sinon le début de l'e-mail
+  function who(email, userId, me) {
+    if (userId && userId === me) return 'אני';
+    const e = String(email || '').trim();
+    return e ? e.split('@')[0] : 'הצוות';
+  }
+
+  // Extension sûre pour le nom du fichier dans le stockage (le vrai nom est gardé à part)
+  function safeExt(name) {
+    const m = /\.([A-Za-z0-9]{1,5})$/.exec(String(name || ''));
+    return m ? m[1].toLowerCase() : 'bin';
+  }
+
+  const api = { REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Returns = api;
+})(typeof self !== 'undefined' ? self : this);
