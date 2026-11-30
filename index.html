@@ -191,7 +191,19 @@
   .ret-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
   .ret-st{font-size:13px;font-weight:700;padding:4px 8px;border-radius:7px;white-space:nowrap}
   .ret-st.open{background:#fbf1de;color:#8a5a12} .ret-st.handled{background:#e6efee;color:#0d4d4d} .ret-st.closed{background:#f1f1ee;color:#5d6b66}
-  .dl-section{margin-top:34px;padding-top:4px;border-top:1px solid #dde5e4}
+  /* « מסלולים » : deux zones bien distinctes — הסוכן (vert) / הנהגים (ambre) */
+  .zone{border-radius:24px;padding:18px 18px 6px;margin:18px 0}
+  .zone.vis{background:#f2f7f6;border:1px solid #d5e5e2}
+  .zone.dl{background:#fcf6ea;border:1px solid #efdcb8}
+  .zone-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .zone-tag{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font:800 17px Assistant,sans-serif;color:#fff}
+  .zone.vis .zone-tag{background:#0d4d4d} .zone.dl .zone-tag{background:#8a5a12}
+  .zone-acts{display:flex;gap:8px;flex-wrap:wrap}
+  .zone.dl .u-btn.primary{background:#8a5a12} .zone.dl .u-btn.ghost{border-color:#ecd7ae}
+  .zone.dl .u-hero{background:#7a4e0e} .zone.dl .u-hero .u-muted{color:#f3dfbd} .zone.dl .u-hero .u-btn{background:#f7e6c4;color:#5c3a08}
+  .zone.dl .tr-date{background:#fbe8c4;color:#7a4e0e} .zone.dl .tr-card{border-color:#efdcb8}
+  .zone .u-help{margin-top:6px}
+  @media(max-width:620px){ .zone{padding:14px 12px 4px} .zone-tag{font-size:16px} }
   .u-nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:7px;border-radius:999px;background:#e9b44c;color:#16302f;font:800 13px/20px Assistant,sans-serif;text-align:center;font-style:normal}
   .u-mnav button{position:relative} .u-mnav .u-nbadge{position:absolute;top:0;inset-inline-start:calc(50% + 6px);margin:0}
   .u-more{color:#5d7473}
@@ -1630,7 +1642,9 @@ function screenTasks(){
       <button class="u-btn u-full" data-t-open="${t.id}">המשך למסלול ←</button></section>`; };
   const pastShown = state.tour.allPast ? past : past.slice(0,5);
   return `<div class="tr-screen">
-    ${uHeader('מתכננים פעם אחת, עובדים בקלות','המסלולים שלי',`<button class="u-btn primary" data-t-newday>＋ יום חדש</button>`)}
+    ${uHeader('ביקורים של הסוכן · משלוחים של הנהגים','מסלולים','')}
+    <section class="zone vis" aria-label="ימי הביקורים של הסוכן">
+    <div class="zone-head"><span class="zone-tag"><span aria-hidden="true">💼</span>הסוכן · ביקורים</span><button class="u-btn primary" data-t-newday>＋ יום חדש</button></div>
     <div class="u-dash">
       <div>${todays.length?todays.map(todayCard).join(''):`<section class="u-hero"><span class="u-badge">היום</span><h2>אין מסלול להיום</h2>
           <p class="u-muted" style="margin:0 0 14px">בוחרים עיר, והלקוחות שלה נכנסים למסלול.</p><button class="u-btn u-full" data-t-newday>＋ תכנון יום</button></section>`}</div>
@@ -1641,6 +1655,7 @@ function screenTasks(){
           ${past.length>pastShown.length?`<button class="tr-btn ghost tr-full" data-t-morepast>הצג את כל ${past.length} הימים</button>`:''}`:''}
       </div>
     </div>
+    </section>
     ${driverRoutesSection()}
   </div>`;
 }
@@ -2496,8 +2511,8 @@ function driverRoutesSection(){
   const hero=t=>`<section class="u-hero" style="margin-bottom:14px"><span class="u-badge">היום</span><h2>${nameOf(t)}</h2>
       <p class="u-muted" style="margin:0 0 14px">${line(t)}</p><button class="u-btn u-full" data-t-open="${t.id}">פתיחת המשלוח ←</button></section>`;
   const pastShown=state.tour.allPastDl?past:past.slice(0,5);
-  return `<section class="dl-section">
-    <div class="u-sechead"><h2>מסלולי משלוחים לנהגים</h2><span style="display:flex;gap:8px"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn ghost" data-dl-newtrip>＋ מסלול משלוחים</button></span></div>
+  return `<section class="zone dl" aria-label="מסלולי המשלוחים של הנהגים">
+    <div class="zone-head"><span class="zone-tag"><span aria-hidden="true">🚚</span>הנהגים · משלוחים</span><span class="zone-acts"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn primary" data-dl-newtrip>＋ מסלול משלוחים</button></span></div>
     <div class="u-dash">
       <div>${todays.length?todays.map(hero).join(''):`<div class="u-card u-empty" style="margin-top:0">אין משלוחים היום</div>`}</div>
       <div>
