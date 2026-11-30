@@ -83,11 +83,16 @@ test('synchro : fiche déjà mise à jour il y a moins de 2 minutes → rien à 
   assert.deepEqual(d.calls, []);
 });
 
-test('synchro complète demandée par un utilisateur : au plus une fois toutes les 5 minutes', async () => {
-  const d = deps({ store: { async getState() { return { last_run: new Date().toISOString() }; } } }); const r = res();
+test('synchro complète demandée par un utilisateur : au plus une fois par minute', async () => {
+  const d = deps({ store: { async getState() { return { last_run: new Date(Date.now() - 30000).toISOString() }; } } }); const r = res();
   await syncHandler({ env: ENV, ...d })({ headers: { authorization: 'Bearer user-ok' }, query: {} }, r);
   assert.equal(r.body.skipped, true);
   assert.deepEqual(d.calls, []);
+  // dernière synchro il y a 2 minutes : on relance (l'appli redemande à chaque ouverture)
+  const d2 = deps({ store: { async getState() { return { last_run: new Date(Date.now() - 120000).toISOString() }; } } }); const r2 = res();
+  await syncHandler({ env: ENV, ...d2 })({ headers: { authorization: 'Bearer user-ok' }, query: {} }, r2);
+  assert.notEqual(r2.body.skipped, true);
+  assert.equal(r2.body.ok, true);
 });
 
 test('synchro : erreur → 500 sans détail technique', async () => {

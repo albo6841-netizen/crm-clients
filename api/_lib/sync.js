@@ -27,6 +27,26 @@ function clientRow(link, stamp) {
   };
 }
 
+// Fiches Morning interrogées en même temps : 54 clients un par un prenaient 69 s.
+// Morning qui répond « trop de demandes » (429) est géré dans morning.js (nouvel essai après une pause).
+const SYNC_CONCURRENCY = 6;
+
+// Exécute fn sur chaque élément, au plus `limit` à la fois. Une erreur : on n'en lance plus, on attend
+// celles en cours, puis on la renvoie (la synchro n'est jamais annoncée comme réussie à moitié).
+async function mapPool(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0, failed = null;
+  async function worker() {
+    while (!failed && next < items.length) {
+      const i = next++;
+      try { out[i] = await fn(items[i], i); } catch (e) { failed = failed || e; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (failed) throw failed;
+  return out;
+}
+
 // morning : accès à l'API Morning (lecture seule) ; store : base + stockage du CRM
 function createSync({ morning, store, now = () => new Date() }) {
   async function removeDocs(rows) {
@@ -95,8 +115,8 @@ function createSync({ morning, store, now = () => new Date() }) {
       if (gone.length) await store.deleteClients(gone);
 
       if (links.length) await store.upsertClients(links.map(l => clientRow(l, stamp)));
-      let documents = 0;
-      for (const l of links) documents += await syncClientDocs(l, stamp);
+      const counts = await mapPool(links, SYNC_CONCURRENCY, l => syncClientDocs(l, stamp));
+      const documents = counts.reduce((a, n) => a + n, 0);
       const credits = await linkCredits(maxPdf, deadline);   // avant les PDF : une petite demande par avoir
       const pdfs = await copyPdfs(maxPdf, deadline);
 
@@ -134,4 +154,4 @@ function createSync({ morning, store, now = () => new Date() }) {
   return { syncAll, onDocumentCreated };
 }
 
-module.exports = { createSync, verifySignature };
+module.exports = { createSync, verifySignature, mapPool, SYNC_CONCURRENCY };

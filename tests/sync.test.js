@@ -66,6 +66,36 @@ test('synchro complète : seuls les clients du CRM sont copiés, avec leurs docu
   assert.ok(store.state.last_ok);
 });
 
+// Rapidité (30/11) : 54 clients un par un = 69 s ; on interroge plusieurs fiches Morning en même temps
+test('synchro complète : plusieurs clients interrogés en même temps, jamais plus que la limite', async () => {
+  const { SYNC_CONCURRENCY } = require('../api/_lib/sync.js');
+  const { morning, store, sync } = fakeWorld();
+  for (let i = 0; i < 20; i++) {                    // 20 clients de plus, reliés par leur ח.פ
+    const tax = String(300000000 + i);
+    morning.clients.push({ id: 'm-x' + i, name: 'x' + i, taxId: tax, active: true });
+    store.customers.push({ id: 'c-x' + i, tax_id: tax });
+    morning.docs['m-x' + i] = [{ id: 'dx' + i, type: 305, number: 100 + i, status: 0, documentDate: '2026-09-01', amountLocal: 1, client: { id: 'm-x' + i } }];
+  }
+  let now = 0, max = 0;
+  const slow = morning.listDocs.bind(morning);
+  morning.listDocs = async id => { now++; max = Math.max(max, now); await new Promise(r => setTimeout(r, 15)); now--; return slow(id); };
+  await sync.syncAll();
+  assert.ok(SYNC_CONCURRENCY > 1 && SYNC_CONCURRENCY <= 8);
+  assert.ok(max > 1, 'plusieurs fiches demandées en même temps');
+  assert.ok(max <= SYNC_CONCURRENCY, 'jamais plus que la limite (' + max + ')');
+  assert.equal(store.state.clients, 22);
+  assert.equal(store.state.documents, 23);         // 3 + 20 : rien n'est perdu
+});
+
+test('synchro complète : si une fiche échoue, la synchro est signalée en erreur (rien n\'est annoncé comme réussi)', async () => {
+  const { morning, store, sync } = fakeWorld();
+  const orig = morning.listDocs.bind(morning);
+  morning.listDocs = async id => { if (id === 'm-pinsker') throw new Error('Morning 500'); return orig(id); };
+  await assert.rejects(() => sync.syncAll(), /Morning 500/);
+  assert.ok(!store.state.last_ok);
+  assert.match(store.state.last_error, /Morning 500/);
+});
+
 test('synchro d\'un seul client : ne touche que lui', async () => {
   const { morning, store, sync } = fakeWorld();
   await sync.syncAll({ customerId: 'c-deal' });

@@ -3,7 +3,8 @@ const { verifySignature } = require('./sync.js');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CUSTOMER_COOLDOWN_MS = 2 * 60 * 1000;   // une fiche : au plus une synchro toutes les 2 minutes
-const FULL_COOLDOWN_MS = 5 * 60 * 1000;       // tous les clients (à la demande) : au plus toutes les 5 minutes
+const FULL_COOLDOWN_MS = 60 * 1000;           // tous les clients (à la demande) : au plus une fois par minute
+                                              // (l'appli redemande à chaque ouverture ; synchro rapide, voir SYNC_CONCURRENCY)
 
 const configured = env => Boolean(env.MORNING_CLIENT_ID && env.MORNING_CLIENT_SECRET && env.SUPABASE_SECRET_KEY);
 
