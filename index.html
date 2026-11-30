@@ -1212,7 +1212,7 @@ function profileDetails(s){
         <div class="u-docs">${docCards||'<div class="u-muted">לא צורפו קבצים</div>'}</div>
         <button class="u-btn ghost" style="margin-top:12px" data-adddoc>＋ צירוף קובץ</button>
         <input type="file" id="fileInput" accept="image/*,application/pdf" style="display:none" multiple></details>
-      <button class="u-btn danger u-full" data-delete>מחיקת הלקוח</button>
+      ${state.isAdmin?`<button class="u-btn danger u-full" data-delete>מחיקת הלקוח</button>`:''}
     </div></div>`;
 }
 
@@ -3991,6 +3991,7 @@ async function geocode(store){
 /* ---------- suppression d'un client ---------- */
 async function deleteStore(){
   const s=state.stores.find(x=>x.id===state.sel);
+  if(!state.isAdmin){ flash('רק מנהל יכול למחוק לקוח'); return; }   // la base le refuse aussi (règle « team customers delete »)
   if(!(await uiConfirm('למחוק את הלקוח "'+((s&&s.name)||'')+'"? פעולה זו אינה הפיכה.'))) return;
   const paths=(s&&s.docs||[]).map(d=>d.path).filter(Boolean);
   const r=await dbWrite(sb.from('customers').delete().eq('id',state.sel));
