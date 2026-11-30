@@ -16,6 +16,7 @@
 <script src="./tour.js"></script>
 <script src="./insights.js"></script>
 <script src="./returns.js"></script>
+<script src="./auto-refresh.js"></script>
 <script src="./delivery-core.js"></script>
 <script src="./route-plan.js"></script>
 <style>
@@ -611,6 +612,24 @@ async function requestMorningSync(cid){
     return await r.json().catch(()=>null);
   }catch(e){ return null; }
 }
+// Mise à jour automatique : Morning ne prévient pas quand un document est MODIFIÉ (seulement quand il est créé).
+// Tant que l'appli est ouverte et visible, on redemande tout toutes les 5 minutes (le serveur refuse plus souvent),
+// et tout de suite en ouvrant כספים ou en revenant sur l'appli si la dernière mise à jour est plus vieille.
+let _autoTry=0, _autoBusy=false, _autoTimer=null;
+function showSyncing(on){
+  state.msyncing=on;
+  const b=$('[data-msyncall]'); if(b){ b.disabled=on; b.textContent=on?'מתעדכן ממורנינג…':'↻ רענון'; }
+}
+async function maybeAutoSync(){
+  if(_autoBusy || !state.user || state.noAccess || state.loading || document.visibilityState!=='visible') return;
+  if(!AutoRefresh.fullDue({ lastRun:state.msync&&state.msync.last_run, lastTry:_autoTry, now:Date.now() })) return;
+  _autoBusy=true; _autoTry=Date.now(); showSyncing(true);
+  try{
+    const r=await requestMorningSync('');
+    if(r&&r.ok&&!r.skipped){ await loadMorning(); refreshMoneyViews(); }
+  }finally{ _autoBusy=false; showSyncing(false); }
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') maybeAutoSync(); });
 
 /* ---------- état global ---------- */
 const state = {
@@ -3892,14 +3911,14 @@ function openById(id, tab){ openProfile(id, tab); }
 function refreshLedgerIfOld(cid){
   const s=state.stores.find(x=>x.id===cid); if(!s||!(s.taxId||'').trim()) return;
   const links=customerLinks(cid);
-  const fresh=links.length && links.every(c=>c.synced_at && Date.now()-Date.parse(c.synced_at)<10*60000);
-  if(fresh) return;
+  if(AutoRefresh.clientFresh(links.map(c=>c.synced_at), Date.now())) return;   // copiée il y a moins de 2 minutes
   requestMorningSync(cid).then(async r=>{ if(r&&r.ok&&!r.skipped){ await loadMorning(); refreshMoneyViews(); } });
 }
 function newStore(){ clientForm(); }
 function goTab(id){
   if(id==='add'){ clientForm(); return; }
   state.tab=id; render(); window.scrollTo(0,0);
+  if(id==='money') maybeAutoSync();   // כספים : chiffres Morning les plus frais possible
 }
 
 function wire(){
@@ -3967,7 +3986,9 @@ function wire(){
   const ml=$('#moneyLists'); if(ml) wireMoneyLists(ml);
   const msr=$('#moneySearch'); if(msr) msr.oninput=()=>{ state.moneyQuery=msr.value; state.moneyAll=false; refreshMoneyLists(); };
   const msa=$('[data-msyncall]'); if(msa) msa.onclick=async()=>{
+    if(_autoBusy) return;                       // une mise à jour automatique est déjà en cours
     msa.disabled=true; msa.textContent='מעדכן...';
+    _autoTry=Date.now();
     const r=await requestMorningSync('');
     if(r&&r.skipped) flash('העדכון האחרון היה לפני פחות מ־5 דקות');
     else if(!r||!r.ok) flash('העדכון ממורנינג נכשל');
@@ -4281,7 +4302,9 @@ function screenMoney(){
   const syncLine = !mReady() ? (state.mstate==='loading'?'טוען נתוני מורנינג…':'נתוני מורנינג לא נטענו')
     : ms&&ms.last_ok ? 'מסונכרן עם מורנינג · עודכן '+sinceLabel(ms.last_ok) : 'עוד לא בוצע עדכון ממורנינג';
   const metric=(label,val,mini)=>`<div class="u-metric"><span>${label}</span><strong>${val}</strong><div class="mini">${mini}</div></div>`;
-  return `${uHeader('תמונה ברורה של היתרות','כספים',`<button class="u-btn ghost" data-msyncall>↻ רענון</button>`)}
+  const lastFull=state.msync&&state.msync.last_run;
+  return `${uHeader('תמונה ברורה של היתרות'+(lastFull?' · עודכן ממורנינג '+sinceLabel(lastFull):''),'כספים',
+    state.msyncing?`<button class="u-btn ghost" data-msyncall disabled>מתעדכן ממורנינג…</button>`:`<button class="u-btn ghost" data-msyncall>↻ רענון</button>`)}
     <p class="u-muted" style="margin:-16px 0 18px">${syncLine}${ms&&ms.last_error?` · <span style="color:#8a5a12">⚠ ${esc(ms.last_error)}</span>`:''}</p>
     <div class="u-metrics">
       ${metric('יתרות פתוחות', mMoney(Math.round(total)), !mReady()?mNA():debtors.length===1?'לקוח אחד':debtors.length+' לקוחות')}
@@ -4388,6 +4411,9 @@ async function enterApp(){
   await loadDelivery();
   await loadMorning();
   state.loading=false; state.tab='today'; render();
+  // Morning : mise à jour à l'ouverture si la dernière date de plus de 5 minutes, puis vérification chaque minute
+  setTimeout(maybeAutoSync, 1500);
+  if(!_autoTimer) _autoTimer=setInterval(maybeAutoSync, 60000);
   // sync temps réel entre appareils (un seul canal)
   if(!_channel){
     _channel = sb.channel('customers-live').on('postgres_changes',{event:'*',schema:'public',table:'customers'}, async ()=>{
@@ -4430,6 +4456,7 @@ function morningChanged(){
 }
 function leaveApp(){
   _entered=false;
+  if(_autoTimer){ clearInterval(_autoTimer); _autoTimer=null; } _autoTry=0;
   if(_channel){ try{ sb.removeChannel(_channel); }catch(e){} _channel=null; }
   if(_channelTasks){ try{ sb.removeChannel(_channelTasks); }catch(e){} _channelTasks=null; }
   state.returns=[]; state.retAllClosed=false; state.isAdmin=false;
