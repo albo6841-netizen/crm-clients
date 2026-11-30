@@ -22,6 +22,14 @@ function createStore({ key, url = SUPABASE_URL, fetchImpl = fetch }) {
   async function inChunks(items, fn, size = 100) {
     for (let i = 0; i < items.length; i += size) await fn(items.slice(i, i + size));
   }
+  // Même chose, mais jusqu'à `parallel` paquets en même temps (la base est loin : chaque aller-retour compte)
+  async function inChunksParallel(items, fn, size, parallel) {
+    const parts = [];
+    for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+    let next = 0;
+    const worker = async () => { while (next < parts.length) await fn(parts[next++]); };
+    await Promise.all(Array.from({ length: Math.min(parallel, parts.length) }, worker));
+  }
   const upsert = Object.freeze({ Prefer: 'resolution=merge-duplicates,return=minimal' });
   const minimal = Object.freeze({ Prefer: 'return=minimal' });
 
@@ -44,7 +52,7 @@ function createStore({ key, url = SUPABASE_URL, fetchImpl = fetch }) {
       return out;
     },
     docsNotOfClients: mcids => rest('GET', 'morning_documents?select=morning_id,pdf_path' + (mcids.length ? '&morning_client_id=not.in.' + inList(mcids) : '')),
-    upsertDocs: rows => inChunks(rows, part => rest('POST', 'morning_documents?on_conflict=morning_id', part, upsert), 200),
+    upsertDocs: rows => inChunksParallel(rows, part => rest('POST', 'morning_documents?on_conflict=morning_id', part, upsert), 200, 4),
     deleteDocs: ids => inChunks(ids, part => rest('DELETE', 'morning_documents?morning_id=in.' + inList(part), undefined, minimal)),
     docsWithoutPdf: limit => rest('GET', `morning_documents?select=morning_id,customer_id&pdf_path=is.null&order=doc_date.desc&limit=${limit}`),
     setPdf: (id, path) => rest('PATCH', 'morning_documents?morning_id=eq.' + encodeURIComponent(id), { pdf_path: path }, minimal),

@@ -82,7 +82,7 @@ test('synchro complète : plusieurs clients interrogés en même temps, jamais p
   const slow = morning.listDocs.bind(morning);
   morning.listDocs = async id => { now++; max = Math.max(max, now); await new Promise(r => setTimeout(r, 15)); now--; return slow(id); };
   await sync.syncAll();
-  assert.ok(SYNC_CONCURRENCY > 1 && SYNC_CONCURRENCY <= 8);
+  assert.ok(SYNC_CONCURRENCY > 1 && SYNC_CONCURRENCY <= 10);
   assert.ok(max > 1, 'plusieurs fiches demandées en même temps');
   assert.ok(max <= SYNC_CONCURRENCY, 'jamais plus que la limite (' + max + ')');
   assert.equal(store.state.clients, 22);

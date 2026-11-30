@@ -29,7 +29,7 @@ function clientRow(link, stamp) {
 
 // Fiches Morning interrogées en même temps : 54 clients un par un prenaient 69 s.
 // Morning qui répond « trop de demandes » (429) est géré dans morning.js (nouvel essai après une pause).
-const SYNC_CONCURRENCY = 6;
+const SYNC_CONCURRENCY = 9;
 
 // Exécute fn sur chaque élément, au plus `limit` à la fois. Une erreur : on n'en lance plus, on attend
 // celles en cours, puis on la renvoie (la synchro n'est jamais annoncée comme réussie à moitié).
