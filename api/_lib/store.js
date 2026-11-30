@@ -31,6 +31,18 @@ function createStore({ key, url = SUPABASE_URL, fetchImpl = fetch }) {
     upsertClients: rows => rest('POST', 'morning_clients?on_conflict=morning_id', rows, upsert),
     deleteClients: ids => inChunks(ids, part => rest('DELETE', 'morning_clients?morning_id=in.' + inList(part), undefined, minimal)),
     docsOfClient: mcid => rest('GET', 'morning_documents?select=morning_id,pdf_path&morning_client_id=eq.' + encodeURIComponent(mcid)),
+    // Documents de plusieurs fiches Morning en une fois, par pages de 1000 (au-delà, la base coupe sans prévenir)
+    async docsOfClients(mcids) {
+      if (!mcids.length) return [];
+      const out = [];
+      for (let off = 0; ; off += 1000) {
+        const part = await rest('GET', 'morning_documents?select=morning_id,pdf_path,morning_client_id&morning_client_id=in.' + inList(mcids)
+          + '&order=morning_id&limit=1000&offset=' + off);
+        out.push(...(part || []));
+        if (!part || part.length < 1000) break;
+      }
+      return out;
+    },
     docsNotOfClients: mcids => rest('GET', 'morning_documents?select=morning_id,pdf_path' + (mcids.length ? '&morning_client_id=not.in.' + inList(mcids) : '')),
     upsertDocs: rows => inChunks(rows, part => rest('POST', 'morning_documents?on_conflict=morning_id', part, upsert), 200),
     deleteDocs: ids => inChunks(ids, part => rest('DELETE', 'morning_documents?morning_id=in.' + inList(part), undefined, minimal)),

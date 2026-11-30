@@ -106,7 +106,14 @@ function createSync({ morning, store, now = () => new Date() }) {
       let { links, conflicts } = L.matchClients(customers, mclients);
       if (customerId) links = links.filter(l => l.customer_id === customerId);
 
-      // Fiches Morning qui ne sont plus reliées (client supprimé du CRM, ח.פ changé) → tout effacer
+      // 1) Morning d'abord, plusieurs fiches à la fois. Si une fiche échoue, on s'arrête AVANT d'écrire :
+      //    jamais de base à moitié mise à jour, jamais d'effacement sur une synchro ratée.
+      const perClient = await mapPool(links, SYNC_CONCURRENCY, async l =>
+        (await morning.listDocs(l.morning.id)).filter(d => L.SYNC_TYPES.includes(d.type))
+          .map(d => Object.assign(L.docToRow(d, l.customer_id), { morning_client_id: l.morning.id, synced_at: stamp })));
+      const rows = perClient.flat();
+
+      // 2) Fiches Morning qui ne sont plus reliées (client supprimé du CRM, ח.פ changé) → tout effacer
       const keepIds = links.map(l => l.morning.id);
       const linked = (await store.listLinked()).filter(c => !customerId || c.customer_id === customerId);
       const gone = linked.filter(c => !keepIds.includes(c.morning_id)).map(c => c.morning_id);
@@ -114,9 +121,13 @@ function createSync({ morning, store, now = () => new Date() }) {
       else await removeDocs(await store.docsNotOfClients(keepIds));
       if (gone.length) await store.deleteClients(gone);
 
+      // 3) La base : un seul envoi pour tous les documents (au lieu d'un aller-retour par client),
+      //    puis on efface ceux qui ont disparu de Morning
       if (links.length) await store.upsertClients(links.map(l => clientRow(l, stamp)));
-      const counts = await mapPool(links, SYNC_CONCURRENCY, l => syncClientDocs(l, stamp));
-      const documents = counts.reduce((a, n) => a + n, 0);
+      if (rows.length) await store.upsertDocs(rows);
+      const keep = new Set(rows.map(r => r.morning_id));
+      await removeDocs((await store.docsOfClients(keepIds)).filter(d => !keep.has(d.morning_id)));
+      const documents = rows.length;
       const credits = await linkCredits(maxPdf, deadline);   // avant les PDF : une petite demande par avoir
       const pdfs = await copyPdfs(maxPdf, deadline);
 

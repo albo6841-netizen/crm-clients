@@ -35,9 +35,11 @@ function fakeWorld() {
     async listLinked() { return [...this.clients.values()]; },
     async upsertClients(rows) { for (const r of rows) this.clients.set(r.morning_id, { ...r }); },
     async deleteClients(ids) { for (const id of ids) this.clients.delete(id); },
-    async docsOfClient(mcid) { return [...this.docs.values()].filter(d => d.morning_client_id === mcid); },
+    async docsOfClient(mcid) { this.calls.push('docsOfClient'); return [...this.docs.values()].filter(d => d.morning_client_id === mcid); },
+    async docsOfClients(mcids) { this.calls.push('docsOfClients'); return [...this.docs.values()].filter(d => mcids.includes(d.morning_client_id)); },
+    calls: [],
     async docsNotOfClients(mcids) { return [...this.docs.values()].filter(d => !mcids.includes(d.morning_client_id)); },
-    async upsertDocs(rows) { for (const r of rows) this.docs.set(r.morning_id, { ...(this.docs.get(r.morning_id) || {}), ...r }); },
+    async upsertDocs(rows) { this.calls.push('upsertDocs'); for (const r of rows) this.docs.set(r.morning_id, { ...(this.docs.get(r.morning_id) || {}), ...r }); },
     async deleteDocs(ids) { for (const id of ids) this.docs.delete(id); },
     async docsWithoutPdf(limit) { return [...this.docs.values()].filter(d => !d.pdf_path).slice(0, limit); },
     async setPdf(id, path) { this.docs.get(id).pdf_path = path; },
@@ -85,6 +87,25 @@ test('synchro complète : plusieurs clients interrogés en même temps, jamais p
   assert.ok(max <= SYNC_CONCURRENCY, 'jamais plus que la limite (' + max + ')');
   assert.equal(store.state.clients, 22);
   assert.equal(store.state.documents, 23);         // 3 + 20 : rien n'est perdu
+});
+
+test('synchro complète : la base reçoit les documents en un seul envoi (pas un aller-retour par client)', async () => {
+  const { store, sync } = fakeWorld();
+  await sync.syncAll();
+  assert.equal(store.calls.filter(c => c === 'upsertDocs').length, 1);
+  assert.equal(store.calls.filter(c => c === 'docsOfClient').length, 0);
+  assert.equal(store.calls.filter(c => c === 'docsOfClients').length, 1);
+});
+
+test('synchro complète : si une fiche Morning échoue, rien n\'est écrit (ni changé, ni effacé)', async () => {
+  const { morning, store, sync } = fakeWorld();
+  await sync.syncAll();                                         // état de départ : d1 ouverte, d2 présente
+  morning.docs['m-deal'] = [{ ...morning.docs['m-deal'][0], status: 2, amountOpened: 0 }];   // d1 fermée, d2 disparue
+  const orig = morning.listDocs.bind(morning);
+  morning.listDocs = async id => { if (id === 'm-pinsker') throw new Error('Morning 500'); return orig(id); };
+  await assert.rejects(() => sync.syncAll(), /Morning 500/);
+  assert.equal(store.docs.get('d1').status, 0, 'pas de mise à jour à moitié');
+  assert.ok(store.docs.has('d2'), 'pas d\'effacement sur une synchro ratée');
 });
 
 test('synchro complète : si une fiche échoue, la synchro est signalée en erreur (rien n\'est annoncé comme réussi)', async () => {
