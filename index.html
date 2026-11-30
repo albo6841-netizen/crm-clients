@@ -618,7 +618,7 @@ const state = {
   filterType:'', filterVisit:false,
   form: JSON.parse(JSON.stringify(BLANK)),
   isDesktop: window.matchMedia('(min-width:900px)').matches,
-  returns: [], retAllClosed:false,
+  returns: [], retAllClosed:false, isAdmin:false,
   stores: [], tasks: [], trips: [], drivers: [], dproofs: [], ddocs: [], dnotes: [], dsigs: [], dlinks: [], linkUrls: {}, noAccess:null, mdocs: [], mclients: [], msync: null, mstate:'loading', merr:'', mloadedAt:null, moneyFilter:'open', moneyAll:false, moneyQuery:'', ledgerAll:false, selTrip:null, taskFilter:'open', taskModal:null,
   route: { date:'', startAddr:'', endAddr:'', tripId:'', startTime:'', computed:null, computing:false },
   tour: { mode:'list', allPast:false, allPastDl:false },
@@ -2317,6 +2317,8 @@ function retCard(r, compact){
     +`<button class="u-link" data-ret-edit="${r.id}">עריכה</button><button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
   else if(Returns.canAck(r, me)) acts=`<button class="u-btn primary" data-ret-ack="${r.id}">✓ ראיתי</button>`;
   else if(st==='handled') acts=`<span class="u-muted">ממתינה ש־<bdi>${esc(retWho(r.createdByEmail, r.createdBy))}</bdi> יאשר שראה</span><button class="u-link" data-ret-undo="${r.id}">ביטול הסימון</button>`;
+  // administrateur : peut aussi supprimer un retour traité ou fermé (la base le revérifie : is_admin)
+  if(st!=='open' && state.isAdmin) acts+=`<button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
   return `<article class="ret-card">${head}
     <p class="ret-items">${esc(r.items)}</p>
     <div class="u-muted">סיבה: ${esc(Returns.reasonLabel(r.reason))}${r.note?' · '+esc(r.note):''}${r.photoPath?` · <button class="u-link" data-ret-file="${r.id}" data-kind="photo" style="padding:0">📷 תמונה</button>`:''}</div>
@@ -2456,8 +2458,13 @@ async function undoReturn(id){
 }
 async function deleteReturn(id){
   const r=state.returns.find(x=>x.id===id); if(!r) return;
-  if(!(await uiConfirm('למחוק את החזרה? פעולה זו אינה הפיכה.'))) return;
-  const u=await dbWrite(sb.from('customer_returns').delete().eq('id',id).is('handled_at',null));
+  const open=Returns.statusOf(r)==='open';
+  if(!open && !state.isAdmin) return flash('רק מנהל יכול למחוק חזרה שכבר טופלה');
+  if(!(await uiConfirm(open ? 'למחוק את החזרה? פעולה זו אינה הפיכה.'
+    : 'למחוק את החזרה לגמרי, כולל ההיסטוריה'+(r.refundPath?' וקובץ ההחזר':'')+'? פעולה זו אינה הפיכה.'))) return;
+  let q=sb.from('customer_returns').delete().eq('id',id);
+  if(!state.isAdmin) q=q.is('handled_at',null);       // membre de l'équipe : seulement un retour encore ouvert
+  const u=await dbWrite(q);
   if(!u.ok){ console.error(u.error); return retRefresh('החזרה לא נמחקה'); }
   await retRemoveFiles([r.photoPath, r.refundPath]);
   retRefresh('החזרה נמחקה');
@@ -4359,6 +4366,8 @@ async function enterApp(){
   state.loading=true; render();
   // un compte livreur n'a rien à faire dans le CRM (et la base ne lui montrerait rien)
   try{ const { data:role } = await sb.rpc('my_role'); if(role && role!=='staff'){ state.noAccess=role; state.loading=false; render(); return; } }catch(e){}
+  // administrateur de l'équipe (app_staff.is_admin) : peut supprimer n'importe quel retour
+  try{ const { data:adm } = await sb.rpc('is_admin'); state.isAdmin = adm===true; }catch(e){ state.isAdmin=false; }
   await reload();
   await loadTasks();
   await loadTrips();
@@ -4410,7 +4419,7 @@ function leaveApp(){
   _entered=false;
   if(_channel){ try{ sb.removeChannel(_channel); }catch(e){} _channel=null; }
   if(_channelTasks){ try{ sb.removeChannel(_channelTasks); }catch(e){} _channelTasks=null; }
-  state.returns=[]; state.retAllClosed=false;
+  state.returns=[]; state.retAllClosed=false; state.isAdmin=false;
   state.stores=[]; state.tasks=[]; state.trips=[]; state.drivers=[]; state.dproofs=[]; state.ddocs=[]; state.dnotes=[]; state.dsigs=[]; state.dlinks=[]; state.linkUrls={}; state.noAccess=null; state.mdocs=[]; state.mclients=[]; state.msync=null; state.mstate='loading'; state.merr=''; state.mloadedAt=null; state.docsBy=new Map(); state.tab='today'; state.sel=null; state.selTrip=null;
 }
 
