@@ -11,29 +11,33 @@
   const dayNum = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
   function daysBetween(from, to) { return from && to ? Math.round(dayNum(to) - dayNum(from)) : null; }
 
-  // open = noté, pas encore traité ; handled = traité, celui qui l'a noté n'a pas encore confirmé ; closed = confirmé
+  // open = noté, pas encore traité ; handled = traité par le bureau, le commercial n'a pas encore confirmé ; closed = confirmé
   function statusOf(r) { return !r.handledAt ? 'open' : !r.seenAt ? 'handled' : 'closed'; }
 
-  // « ראיתי » : seulement la personne qui a noté le retour, une fois traité
-  function canAck(r, me) { return statusOf(r) === 'handled' && !!me && r.createdBy === me; }
+  // who = { id, admin } : l'utilisateur connecté. Le bureau (administrateur) traite ;
+  // « ראיתי » = TOUJOURS le commercial (pas l'administrateur), même pour un retour noté par le bureau.
+  function canAck(r, who) { return statusOf(r) === 'handled' && !!who && !who.admin; }
 
   const byCreated = (a, b) => (a.createdAt || '').localeCompare(b.createdAt || '');
   const byHandledDesc = (a, b) => (b.handledAt || '').localeCompare(a.handledAt || '');
   const byClosedDesc = (a, b) => (b.seenAt || b.handledAt || '').localeCompare(a.seenAt || a.handledAt || '');
 
-  function groups(list, me) {
+  function groups(list, who) {
     const all = list || [];
     return {
-      open: all.filter(r => statusOf(r) === 'open').sort(byCreated),                          // le plus ancien d'abord
-      toAck: all.filter(r => canAck(r, me)).sort(byHandledDesc),                              // c'est à moi de confirmer
-      waiting: all.filter(r => statusOf(r) === 'handled' && !canAck(r, me)).sort(byHandledDesc), // traité, l'autre doit confirmer
+      open: all.filter(r => statusOf(r) === 'open').sort(byCreated),                           // le plus ancien d'abord
+      toAck: all.filter(r => canAck(r, who)).sort(byHandledDesc),                              // à confirmer (commercial)
+      waiting: all.filter(r => statusOf(r) === 'handled' && !canAck(r, who)).sort(byHandledDesc), // traité, le commercial doit confirmer
       closed: all.filter(r => statusOf(r) === 'closed').sort(byClosedDesc),
     };
   }
 
-  // Ce qui attend une action de moi : retours notés par quelqu'un d'autre à traiter + mes retours traités à confirmer
-  function myActions(list, me) {
-    return (list || []).filter(r => (statusOf(r) === 'open' && r.createdBy !== me) || canAck(r, me)).length;
+  // Ce qui attend une action de moi : le bureau traite les retours notés par d'autres ; le commercial confirme les retours traités
+  function myActions(list, who) {
+    if (!who) return 0;
+    const all = list || [];
+    return who.admin ? all.filter(r => statusOf(r) === 'open' && r.createdBy !== who.id).length
+                     : all.filter(r => canAck(r, who)).length;
   }
 
   // Depuis combien de jours le plus vieux retour ouvert du client attend (null = aucun retour ouvert)

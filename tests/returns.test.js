@@ -4,13 +4,16 @@ const assert = require('node:assert/strict');
 const R = require('../returns.js');
 
 const ME = 'u-owner', SALES = 'u-sales';
-// open = noté, pas traité ; handled = traité, pas encore vu par celui qui l'a noté ; closed = vu
+// Règle (30/11) : le bureau (administrateur) traite ; c'est TOUJOURS le commercial qui confirme « ראיתי »,
+// même si le retour a été noté par le bureau. Traité par le commercial lui-même = fermé directement (base).
+const OWNER = { id: ME, admin: true }, COM = { id: SALES, admin: false };
+// open = noté, pas traité ; handled = traité par le bureau, le commercial n'a pas encore confirmé ; closed = confirmé
 const LIST = [
   { id: 'r1', customerId: 'c1', createdBy: SALES, createdAt: '2026-11-20T08:00:00.000Z' },                                   // ouvert, noté par le commercial
   { id: 'r2', customerId: 'c2', createdBy: SALES, createdAt: '2026-11-25T08:00:00.000Z' },                                   // ouvert, plus récent
-  { id: 'r3', customerId: 'c1', createdBy: ME, createdAt: '2026-11-26T08:00:00.000Z' },                                      // ouvert, noté par moi
-  { id: 'r4', customerId: 'c3', createdBy: SALES, createdAt: '2026-11-10T08:00:00.000Z', handledAt: '2026-11-28T09:00:00.000Z', handledBy: ME },  // traité par moi, le commercial doit voir
-  { id: 'r5', customerId: 'c3', createdBy: ME, createdAt: '2026-11-11T08:00:00.000Z', handledAt: '2026-11-29T09:00:00.000Z', handledBy: SALES }, // traité par le commercial, je dois voir
+  { id: 'r3', customerId: 'c1', createdBy: ME, createdAt: '2026-11-26T08:00:00.000Z' },                                      // ouvert, noté par le bureau
+  { id: 'r4', customerId: 'c3', createdBy: SALES, createdAt: '2026-11-10T08:00:00.000Z', handledAt: '2026-11-28T09:00:00.000Z', handledBy: ME },  // noté par le commercial, traité par le bureau
+  { id: 'r5', customerId: 'c3', createdBy: ME, createdAt: '2026-11-11T08:00:00.000Z', handledAt: '2026-11-29T09:00:00.000Z', handledBy: ME },    // noté ET traité par le bureau : le commercial confirme quand même
   { id: 'r6', customerId: 'c1', createdBy: SALES, createdAt: '2026-11-01T08:00:00.000Z', handledAt: '2026-11-02T09:00:00.000Z', seenAt: '2026-11-03T09:00:00.000Z' },
   { id: 'r7', customerId: 'c2', createdBy: SALES, createdAt: '2026-11-05T08:00:00.000Z', handledAt: '2026-11-06T09:00:00.000Z', seenAt: '2026-11-07T09:00:00.000Z' },
 ];
@@ -23,29 +26,32 @@ test('étape : ouvert, traité (en attente du « vu »), fermé', () => {
   assert.equal(R.statusOf({ seenAt: '2026-11-01T00:00:00Z' }), 'open');
 });
 
-test('groupes : ouverts du plus ancien au plus récent ; à confirmer par moi ; en attente de l\'autre ; fermés récents d\'abord', () => {
-  const g = R.groups(LIST, ME);
+test('groupes : ouverts du plus ancien au plus récent ; à confirmer ; en attente du commercial ; fermés récents d\'abord', () => {
+  const g = R.groups(LIST, OWNER);
   assert.deepEqual(g.open.map(r => r.id), ['r1', 'r2', 'r3']);
-  assert.deepEqual(g.toAck.map(r => r.id), ['r5']);        // noté par moi, traité par le commercial → je confirme
-  assert.deepEqual(g.waiting.map(r => r.id), ['r4']);      // traité, c'est le commercial qui doit confirmer
+  assert.deepEqual(g.toAck.map(r => r.id), []);              // le bureau ne confirme jamais
+  assert.deepEqual(g.waiting.map(r => r.id), ['r5', 'r4']);  // traités, le commercial doit confirmer (même r5 noté par le bureau)
   assert.deepEqual(g.closed.map(r => r.id), ['r7', 'r6']);
-  // vu du commercial : l'inverse
-  const s = R.groups(LIST, SALES);
-  assert.deepEqual(s.toAck.map(r => r.id), ['r4']);
-  assert.deepEqual(s.waiting.map(r => r.id), ['r5']);
+  // vu du commercial : il confirme tous les retours traités
+  const s = R.groups(LIST, COM);
+  assert.deepEqual(s.toAck.map(r => r.id), ['r5', 'r4']);
+  assert.deepEqual(s.waiting.map(r => r.id), []);
 });
 
-test('à faire par moi : les retours notés par l\'autre à traiter + les retours que j\'ai notés et qui sont traités', () => {
-  assert.equal(R.myActions(LIST, ME), 3);      // r1, r2 à traiter + r5 à confirmer (r3 est le mien : je le sais déjà)
-  assert.equal(R.myActions(LIST, SALES), 2);   // r3 à traiter + r4 à confirmer
-  assert.equal(R.myActions([], ME), 0);
+test('à faire : le bureau traite les retours notés par d\'autres ; le commercial confirme les retours traités', () => {
+  assert.equal(R.myActions(LIST, OWNER), 2);   // r1, r2 à traiter (r3 est le sien : il le sait déjà)
+  assert.equal(R.myActions(LIST, COM), 2);     // r4, r5 à confirmer
+  assert.equal(R.myActions([], OWNER), 0);
+  assert.equal(R.myActions(LIST, null), 0);
 });
 
-test('confirmation « vu » : seulement par la personne qui a noté le retour, une fois traité', () => {
-  assert.equal(R.canAck(LIST[3], SALES), true);
-  assert.equal(R.canAck(LIST[3], ME), false);
-  assert.equal(R.canAck(LIST[0], SALES), false);   // pas encore traité
-  assert.equal(R.canAck(LIST[5], SALES), false);   // déjà vu
+test('confirmation « vu » : seulement le commercial (pas l\'administrateur), une fois traité', () => {
+  assert.equal(R.canAck(LIST[3], COM), true);
+  assert.equal(R.canAck(LIST[4], COM), true);      // noté par le bureau : le commercial confirme quand même
+  assert.equal(R.canAck(LIST[3], OWNER), false);
+  assert.equal(R.canAck(LIST[0], COM), false);     // pas encore traité
+  assert.equal(R.canAck(LIST[5], COM), false);     // déjà vu
+  assert.equal(R.canAck(LIST[3], null), false);
 });
 
 test('jours d\'attente d\'un client : le plus vieux retour ouvert, null s\'il n\'y en a pas', () => {

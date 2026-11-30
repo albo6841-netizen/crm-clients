@@ -189,6 +189,7 @@
   .ret-items{margin:8px 0 4px;white-space:pre-line;font-size:16px;color:#16302f}
   .ret-done{margin-top:10px;padding:10px 12px;border-radius:12px;background:#edf3e8;color:#1f4d3a;font-size:15px}
   .ret-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+  .ret-seen{margin-top:8px;font-weight:800;color:#1f6b52}
   .ret-st{font-size:13px;font-weight:700;padding:4px 8px;border-radius:7px;white-space:nowrap}
   .ret-st.open{background:#fbf1de;color:#8a5a12} .ret-st.handled{background:#e6efee;color:#0d4d4d} .ret-st.closed{background:#f1f1ee;color:#5d6b66}
   /* « מסלולים » : deux zones bien distinctes — הסוכן (vert) / הנהגים (ambre) */
@@ -748,7 +749,7 @@ function navActive(){
   return t;
 }
 function navButtons(mobile){
-  const a=navActive(), nRet=Returns.myActions(state.returns, meId());   // retours qui attendent une action de moi
+  const a=navActive(), nRet=Returns.myActions(state.returns, meWho());   // retours qui attendent une action de moi
   const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>` : '';
   return NAVS.map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
 }
@@ -2277,10 +2278,12 @@ const dlRow = s => ({ id:s.id, position:s.position, created_at:s.createdAt, deli
    ========================================================================== */
 const RET_BUCKET='returns';
 function meId(){ return state.user ? state.user.id : ''; }
+// L'utilisateur connecté pour les règles des retours : le bureau (administrateur) traite, le commercial confirme « ראיתי »
+function meWho(){ return { id:meId(), admin:!!state.isAdmin }; }
 function rowToReturn(r){ return { id:r.id, customerId:r.customer_id, items:r.items||'', reason:r.reason||'other', note:r.note||'', photoPath:r.photo_path||'',
   createdAt:r.created_at||'', createdBy:r.created_by||'', createdByEmail:r.created_by_email||'',
   handledAt:r.handled_at||'', handledBy:r.handled_by||'', handledByEmail:r.handled_by_email||'', handledNote:r.handled_note||'',
-  refundPath:r.refund_path||'', refundName:r.refund_name||'', seenAt:r.seen_at||'', seenBy:r.seen_by||'' }; }
+  refundPath:r.refund_path||'', refundName:r.refund_name||'', seenAt:r.seen_at||'', seenBy:r.seen_by||'', seenByEmail:r.seen_by_email||'' }; }
 async function loadReturns(){
   try{
     const { data, error }=await sb.from('customer_returns').select('*').order('created_at',{ascending:false});
@@ -2294,12 +2297,20 @@ const retBy=(email,id)=> id && id===meId() ? 'על ידך' : 'ע״י <bdi>'+esc(
 const fileLabel=n=>String(n||'קובץ ההחזר').replace(/\.[A-Za-z0-9]{1,5}$/,'');                     // sans extension (sinon « pdf.123 » à l'envers en RTL)
 function retAgo(iso){ const n=Returns.daysBetween(Returns.localDay(iso), todayStr()); return n==null?'':n<=0?'היום':n===1?'אתמול':'לפני '+n+' ימים'; }
 function retDate(iso){ const d=Returns.localDay(iso); return d?fmtFullDate(d):''; }
+const IL_TIME=new Intl.DateTimeFormat('en-GB',{ timeZone:'Asia/Jerusalem', hour:'2-digit', minute:'2-digit', hour12:false });
+function retDateTime(iso){ const t=Date.parse(iso||''); return isNaN(t)?'':retDate(iso)+' · '+IL_TIME.format(new Date(t)); }
 const CAN_SHARE_FILES=(()=>{ try{ return !!(navigator.share && navigator.canShare && navigator.canShare({ files:[new File(['x'],'x.pdf',{ type:'application/pdf' })] })); }catch(e){ return false; } })();
 
+// Retour fermé : qui a confirmé « ראיתי » et quand (le bureau veut voir que le commercial a vu, avant de supprimer)
+function seenLine(r){
+  if(r.seenBy && r.seenBy===r.handledBy) return `<div class="u-muted" style="margin-top:6px">הסוכן טיפל בעצמו · נסגרה ${retDateTime(r.seenAt)}</div>`;
+  const name = r.seenBy && r.seenBy===meId() ? 'ראית' : `<bdi>${esc(Returns.who(r.seenByEmail, r.seenBy, meId()))}</bdi> ראה`;
+  return `<div class="ret-seen">👁 ${name} · ${retDateTime(r.seenAt)}</div>`;
+}
 // Une carte de retour (compact = dans la fiche client : sans le nom du client)
 function retCard(r, compact){
-  const c=state.stores.find(s=>s.id===r.customerId), st=Returns.statusOf(r), me=meId();
-  const stLbl={ open:'פתוחה', handled:'טופלה · ממתינה לאישור', closed:'נסגרה' }[st];
+  const c=state.stores.find(s=>s.id===r.customerId), st=Returns.statusOf(r), me=meId(), who=meWho();
+  const stLbl={ open:'פתוחה', handled:'טופלה · ממתינה לסוכן', closed:'נסגרה ✓' }[st];
   const by='נרשמה '+retAgo(r.createdAt)+' '+retBy(r.createdByEmail, r.createdBy);
   const head = compact
     ? `<div class="u-row"><span class="u-muted">${by}</span><span class="ret-st ${st}">${stLbl}</span></div>`
@@ -2310,13 +2321,13 @@ function retCard(r, compact){
       ${CAN_SHARE_FILES?`<button class="u-btn ghost" data-ret-share="${r.id}">שליחה ללקוח</button>`:''}</div>` : '';
   const done = r.handledAt ? `<div class="ret-done">✓ טופלה ${retBy(r.handledByEmail, r.handledBy)} · ${retDate(r.handledAt)}
       ${r.handledNote?`<div style="margin-top:4px;white-space:pre-line">${esc(r.handledNote)}</div>`:''}${refund}
-      ${st==='closed'?`<div class="u-muted" style="margin-top:6px">נסגרה · ${retDate(r.seenAt)}</div>`:''}</div>` : '';
+      ${st==='closed'?seenLine(r):''}</div>` : '';
   let acts='';
-  // ouvert : gros bouton « טופל » pour l'autre personne (le bureau) ; celui qui l'a noté n'a qu'un lien discret
-  if(st==='open') acts=(r.createdBy===me ? `<button class="u-link" data-ret-handle="${r.id}">סימון כטופל</button>` : `<button class="u-btn primary" data-ret-handle="${r.id}">✓ טופל</button>`)
+  // ouvert : gros bouton « טופל » pour le bureau (administrateur) ; le commercial n'a qu'un lien discret
+  if(st==='open') acts=(who.admin ? `<button class="u-btn primary" data-ret-handle="${r.id}">✓ טופל</button>` : `<button class="u-link" data-ret-handle="${r.id}">סימון כטופל</button>`)
     +`<button class="u-link" data-ret-edit="${r.id}">עריכה</button><button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
-  else if(Returns.canAck(r, me)) acts=`<button class="u-btn primary" data-ret-ack="${r.id}">✓ ראיתי</button>`;
-  else if(st==='handled') acts=`<span class="u-muted">ממתינה ש־<bdi>${esc(retWho(r.createdByEmail, r.createdBy))}</bdi> יאשר שראה</span><button class="u-link" data-ret-undo="${r.id}">ביטול הסימון</button>`;
+  else if(Returns.canAck(r, who)) acts=`<button class="u-btn primary" data-ret-ack="${r.id}">✓ ראיתי</button>`;
+  else if(st==='handled') acts=`<span class="u-muted">ממתינה לאישור הסוכן</span><button class="u-link" data-ret-undo="${r.id}">ביטול הסימון</button>`;
   // administrateur : peut aussi supprimer un retour traité ou fermé (la base le revérifie : is_admin)
   if(st!=='open' && state.isAdmin) acts+=`<button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
   return `<article class="ret-card">${head}
@@ -2325,7 +2336,7 @@ function retCard(r, compact){
     ${done}${acts?`<div class="ret-acts">${acts}</div>`:''}</article>`;
 }
 function returnsSection(){
-  const g=Returns.groups(state.returns, meId());
+  const g=Returns.groups(state.returns, meWho());
   const closedShown=state.retAllClosed?g.closed:g.closed.slice(0,5);
   const head=(t,n)=>`<div class="u-sechead"><h2>${t}${n?' <span class="u-badge">'+n+'</span>':''}</h2></div>`;
   const empty=t=>`<div class="u-card u-empty" style="margin-top:0">${t}</div>`;
@@ -2335,19 +2346,20 @@ function returnsSection(){
         ${head('פתוחות',g.open.length)}${g.open.length?g.open.map(r=>retCard(r)).join(''):empty('אין חזרות פתוחות')}
       </div>
       <div>
-        ${g.waiting.length?head('ממתינות לאישור שנראו',g.waiting.length)+g.waiting.map(r=>retCard(r)).join(''):''}
+        ${g.waiting.length?head('ממתינות לאישור הסוכן',g.waiting.length)+g.waiting.map(r=>retCard(r)).join(''):''}
         ${head('נסגרו',0)}${g.closed.length?closedShown.map(r=>retCard(r)).join('')
           +(g.closed.length>5?`<button class="u-btn ghost u-full" data-ret-allclosed>${state.retAllClosed?'הצגת פחות':'הצגת כל '+g.closed.length}</button>`:''):empty('עוד אין חזרות סגורות')}
       </div>
     </div>
-    <p class="u-help">הסוכן רושם חזרה · במשרד מסמנים „טופל” ומצרפים את קובץ ההחזר אם יש · מי שרשם את החזרה מאשר „ראיתי” והיא נסגרת. חזרה פתוחה יותר מ־7 ימים מופיעה ב„כדאי לשים לב”.</p>`;
+    <p class="u-help">רושמים חזרה · במשרד מסמנים „טופל” ומצרפים את קובץ ההחזר אם יש · הסוכן מאשר „ראיתי” (גם על חזרה שנרשמה במשרד) והחזרה נסגרת · אחר כך המנהל יכול למחוק אותה. חזרה פתוחה יותר מ־7 ימים מופיעה ב„כדאי לשים לב”.</p>`;
 }
 // Accueil : les retours qui attendent une action de moi
 function homeReturnsHtml(){
-  const me=meId(), g=Returns.groups(state.returns, me);
-  const list=g.toAck.concat(g.open.filter(r=>r.createdBy!==me));
+  const who=meWho(), g=Returns.groups(state.returns, who);
+  // bureau : les retours notés par d'autres à traiter ; commercial : les retours traités à confirmer
+  const list=who.admin ? g.open.filter(r=>r.createdBy!==who.id) : g.toAck;
   if(!list.length) return '';
-  const rows=list.slice(0,3).map(r=>{ const c=state.stores.find(s=>s.id===r.customerId), ack=Returns.canAck(r,me);
+  const rows=list.slice(0,3).map(r=>{ const c=state.stores.find(s=>s.id===r.customerId), ack=Returns.canAck(r,who);
     return `<div class="u-sug"><span class="u-sym" aria-hidden="true">⇄</span>
       <div class="u-grow"><h3>${esc(c?c.name:'לקוח')}</h3><div class="u-muted">${ack?'טופלה · לאשר שראית':'לטפל · '+esc(r.items.slice(0,70))}</div></div>
       <button class="u-btn" data-nav="deliveries">${ack?'ראיתי':'טיפול'}</button></div>`; }).join('');
@@ -2425,11 +2437,11 @@ function editReturnSheet(id){
 }
 function handleReturnSheet(id){
   const r=state.returns.find(x=>x.id===id); if(!r) return;
-  const c=state.stores.find(s=>s.id===r.customerId), mine=r.createdBy===meId();
+  const c=state.stores.find(s=>s.id===r.customerId), mine=!state.isAdmin;   // le commercial qui règle lui-même : fermé tout de suite (base)
   const sh=trSheet('סימון „טופל”', `<p class="tr-muted" style="margin:8px 0 0"><b>${esc(c?c.name:'')}</b> · ${esc(r.items)}</p>
     <label for="rhNote">מה נעשה? · לא חובה</label><textarea id="rhNote" maxlength="1000" placeholder="למשל: זיכוי 1234 הופק"></textarea>
     <label for="rhFile">קובץ ההחזר ללקוח · לא חובה</label><input id="rhFile" type="file" accept="application/pdf,image/*">
-    <p class="tr-muted" style="margin:12px 0 0">${mine?'רשמת את החזרה בעצמך: היא תיסגר מיד.':'<bdi>'+esc(retWho(r.createdByEmail, r.createdBy))+'</bdi> יראה שטיפלת, יוכל לפתוח את הקובץ ולשלוח אותו ללקוח, ויאשר שראה.'}</p>
+    <p class="tr-muted" style="margin:12px 0 0">${mine?'טיפלת בחזרה בעצמך: היא תיסגר מיד.':'הסוכן יראה שטיפלת, יוכל לפתוח את הקובץ ולשלוח אותו ללקוח, ויאשר שראה.'}</p>
     <button class="tr-btn primary tr-full" style="margin-top:16px" data-ok>✓ טופל</button>`);
   sh.q('[data-ok]').onclick=async()=>{
     const btn=sh.q('[data-ok]'), file=sh.q('#rhFile').files[0];
@@ -2445,7 +2457,7 @@ function handleReturnSheet(id){
 }
 async function ackReturn(id){
   const u=await dbWrite(sb.from('customer_returns').update({ seen_at:new Date().toISOString() }).eq('id',id).is('seen_at',null));
-  if(!u.ok){ console.error(u.error); return retRefresh(/not_reporter/.test((u.error&&u.error.message)||'')?'רק מי שרשם את החזרה מאשר שראה':'האישור לא נשמר · אפשר לנסות שוב'); }
+  if(!u.ok){ console.error(u.error); return retRefresh(/admin_cannot_ack/.test((u.error&&u.error.message)||'')?'רק הסוכן מאשר שראה':'האישור לא נשמר · אפשר לנסות שוב'); }
   retRefresh('החזרה נסגרה');
 }
 async function undoReturn(id){
