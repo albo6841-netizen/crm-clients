@@ -714,7 +714,7 @@ function wireLogin(){
 async function logout(){ await sb.auth.signOut(); }
 
 /* ---------- navigation : barre de côté (ordinateur) et barre du bas (téléphone) ---------- */
-const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','משלוחים'],['money','₪','כספים'],['map','⌖','מפה']];
+const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה']];
 function navActive(){
   const t=state.tab;
   if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks'})[state.profileBack] || 'list';
@@ -2252,7 +2252,7 @@ function screenDeliveries(){
       <p class="u-muted" style="margin:0 0 14px">${line(t)}</p><button class="u-btn u-full" data-t-open="${t.id}">פתיחת המשלוח ←</button></section>`;
   const pastShown=state.tour.allPast?past:past.slice(0,5);
   return `<div class="tr-screen">
-    ${uHeader('מסלולים לנהגים · נפרדים מהמסלולים של הסוכן','משלוחים',`<span style="display:flex;gap:8px"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn primary" data-dl-newtrip>＋ מסלול משלוחים</button></span>`)}
+    ${uHeader('מסלולים לנהגים · נפרדים מהמסלולים של הסוכן','חזרות',`<span style="display:flex;gap:8px"><button class="u-btn ghost" data-drivers>נהגים</button><button class="u-btn primary" data-dl-newtrip>＋ מסלול משלוחים</button></span>`)}
     <div class="u-dash">
       <div>${todays.length?todays.map(hero).join(''):`<section class="u-hero"><span class="u-badge">היום</span><h2>אין משלוחים היום</h2>
           <p class="u-muted" style="margin:0 0 14px">יוצרים מסלול משלוחים: בוחרים עיר ולקוחות, ואז נהג.</p><button class="u-btn u-full" data-dl-newtrip>＋ מסלול משלוחים</button></section>`}</div>
