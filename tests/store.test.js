@@ -31,6 +31,21 @@ test('enregistrement des documents : par paquets de 200, plusieurs paquets en m�
   assert.ok(max > 1 && max <= 4, 'en parallèle, au plus 4 (' + max + ')');
 });
 
+test('annuaire Morning : fusion (sans écraser le masquage) ; retrait seulement si la liste n\'est pas vide', async () => {
+  const reqs = [];
+  const fetchImpl = async (url, opt) => { reqs.push({ url, method: opt.method, prefer: opt.headers.Prefer, body: opt.body }); return { ok: true, text: async () => '' }; };
+  const store = createStore({ key: 'sb_secret_test', url: 'https://exemple.supabase.co', fetchImpl });
+  await store.upsertDirectory([{ morning_id: 'a', name: 'A' }]);
+  assert.equal(reqs[0].method, 'POST');
+  assert.ok(reqs[0].url.includes('morning_directory?on_conflict=morning_id'));
+  assert.match(reqs[0].prefer, /merge-duplicates/);
+  await store.deleteDirectoryNotIn([]);
+  assert.equal(reqs.length, 1, 'liste vide : aucune suppression');
+  await store.deleteDirectoryNotIn(['a', 'b']);
+  assert.equal(reqs[1].method, 'DELETE');
+  assert.ok(reqs[1].url.includes('morning_directory?morning_id=not.in.(a,b)'));
+});
+
 test('documents de plusieurs fiches : aucune fiche → aucune demande', async () => {
   let n = 0;
   const store = createStore({ key: 'sb_secret_test', url: 'https://exemple.supabase.co', fetchImpl: async () => { n++; return { ok: true, text: async () => '[]' }; } });

@@ -39,6 +39,14 @@ function createStore({ key, url = SUPABASE_URL, fetchImpl = fetch }) {
     upsertClients: rows => rest('POST', 'morning_clients?on_conflict=morning_id', rows, upsert),
     deleteClients: ids => inChunks(ids, part => rest('DELETE', 'morning_clients?morning_id=in.' + inList(part), undefined, minimal)),
     docsOfClient: mcid => rest('GET', 'morning_documents?select=morning_id,pdf_path&morning_client_id=eq.' + encodeURIComponent(mcid)),
+    // Annuaire = tous les clients Morning (onglet « מורנינג » de l'administrateur). Fusion : hidden_at (masquage
+    // choisi dans le CRM) n'est jamais envoyé, donc jamais écrasé.
+    upsertDirectory: rows => inChunks(rows, part => rest('POST', 'morning_directory?on_conflict=morning_id', part, upsert), 200),
+    // Retire les clients qui n'existent plus dans Morning — jamais sur une liste vide (réponse douteuse)
+    async deleteDirectoryNotIn(ids) {
+      if (!ids.length) return;
+      await rest('DELETE', 'morning_directory?morning_id=not.in.' + inList(ids), undefined, minimal);
+    },
     // Documents de plusieurs fiches Morning en une fois, par pages de 1000 (au-delà, la base coupe sans prévenir)
     async docsOfClients(mcids) {
       if (!mcids.length) return [];

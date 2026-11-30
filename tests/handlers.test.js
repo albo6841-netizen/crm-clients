@@ -31,6 +31,7 @@ function deps(over = {}) {
     sync: Object.assign({
       async syncAll(opts) { calls.push(['syncAll', opts.customerId || null]); return { clients: 1, documents: 2, pdfs: 0, conflicts: [] }; },
       async onDocumentCreated(id) { calls.push(['doc', id]); return { stored: true }; },
+      async onClientCreated(id) { calls.push(['client', id]); return { stored: true }; },
     }, over.sync || {}),
   };
 }
@@ -126,9 +127,24 @@ test('alerte Morning : document créé → mise à jour du client', async () => 
 
 test('alerte Morning : autre type d\'événement → ignoré', async () => {
   const d = deps(); const r = res();
-  await webhookHandler({ env: ENV, ...d })(hookReq('{"id":"c1"}', { topic: 'client/created' }), r);
+  await webhookHandler({ env: ENV, ...d })(hookReq('{"id":"p1"}', { topic: 'payment/received' }), r);
   assert.equal(r.statusCode, 200);
   assert.deepEqual(d.calls, []);
+});
+
+test('alerte Morning « client créé » : le client rejoint tout de suite la liste Morning (onglet מורנינג)', async () => {
+  const d = deps(); const r = res();
+  await webhookHandler({ env: ENV, ...d })(hookReq('{"id":"c1"}', { topic: 'client/created' }), r);
+  assert.equal(r.statusCode, 200);
+  assert.deepEqual(d.calls, [['client', 'c1']]);
+  assert.equal(r.body.stored, true);
+});
+
+test('alerte Morning « client créé » : en cas de panne on répond 200 (Morning ne coupe pas l\'alerte), la synchro rattrapera', async () => {
+  const d = deps({ sync: { async onClientCreated() { throw new Error('panne'); } } }); const r = res();
+  await webhookHandler({ env: ENV, ...d, log: () => {} })(hookReq('{"id":"c1"}', { topic: 'client/created' }), r);
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.ok, false);
 });
 
 test('alerte Morning : erreur interne → répond quand même 200 (sinon Morning coupe l\'alerte après 15 échecs)', async () => {

@@ -27,6 +27,22 @@ function clientRow(link, stamp) {
   };
 }
 
+// Annuaire (onglet « מורנינג ») : une ligne par client Morning, relié ou non au CRM.
+// Pas de hidden_at / hidden_by : c'est le CRM qui les écrit (masquage), la synchro ne les touche jamais.
+function directoryRow(c, stamp) {
+  const t = Number(c.creationDate);
+  const s = v => (v == null || String(v).trim() === '' ? null : String(v).trim());
+  return {
+    morning_id: c.id, name: s(c.name), tax_id: s(c.taxId), active: c.active !== false,
+    address: s(c.address), city: s(c.city), zip: s(c.zip), phone: s(c.phone), mobile: s(c.mobile),
+    emails: Array.isArray(c.emails) ? c.emails.filter(Boolean) : [], contact: s(c.contactPerson),
+    bank_name: s(c.bankName), bank_branch: s(c.bankBranch), bank_account: s(c.bankAccount),
+    balance_amount: c.balanceAmount == null ? null : Number(c.balanceAmount),
+    morning_created_at: Number.isFinite(t) && t > 0 ? new Date(t * 1000).toISOString() : null,
+    synced_at: stamp,
+  };
+}
+
 // Fiches Morning interrogées en même temps : 54 clients un par un prenaient 69 s.
 // Morning qui répond « trop de demandes » (429) est géré dans morning.js (nouvel essai après une pause).
 const SYNC_CONCURRENCY = 9;
@@ -128,6 +144,14 @@ function createSync({ morning, store, now = () => new Date() }) {
       const keep = new Set(rows.map(r => r.morning_id));
       await removeDocs((await store.docsOfClients(keepIds)).filter(d => !keep.has(d.morning_id)));
       const documents = rows.length;
+
+      // 4) Annuaire (tous les clients Morning, onglet « מורנינג ») : une panne ici n'arrête jamais les factures
+      let directoryError = null;
+      try {
+        if (mclients.length) await store.upsertDirectory(mclients.map(c => directoryRow(c, stamp)));
+        if (!customerId && mclients.length) await store.deleteDirectoryNotIn(mclients.map(c => c.id));   // jamais sur une liste vide
+      } catch (e) { directoryError = String((e && e.message) || e).slice(0, 300); }
+
       const credits = await linkCredits(maxPdf, deadline);   // avant les PDF : une petite demande par avoir
       const pdfs = await copyPdfs(maxPdf, deadline);
 
@@ -137,7 +161,7 @@ function createSync({ morning, store, now = () => new Date() }) {
           last_error: conflicts.length ? 'ח.פ כפול ב-CRM: ' + conflicts.join(', ') : null
         });
       }
-      return { clients: links.length, documents, credits, pdfs, conflicts };
+      return { clients: links.length, documents, credits, pdfs, conflicts, directoryError };
     } catch (e) {
       try { await store.setState({ last_run: stamp, last_error: String((e && e.message) || e).slice(0, 500) }); } catch (_) { /* rien */ }
       throw e;
@@ -162,7 +186,15 @@ function createSync({ morning, store, now = () => new Date() }) {
     return { stored: true, customer_id: link.customer_id };
   }
 
-  return { syncAll, onDocumentCreated };
+  // Alerte Morning « client créé » : le client rejoint l'annuaire tout de suite (onglet « מורנינג »)
+  async function onClientCreated(clientId) {
+    const m = await morning.getClient(clientId);
+    if (!m || !m.id) return { stored: false, reason: 'client introuvable' };
+    await store.upsertDirectory([directoryRow(m, now().toISOString())]);
+    return { stored: true };
+  }
+
+  return { syncAll, onDocumentCreated, onClientCreated };
 }
 
-module.exports = { createSync, verifySignature, mapPool, SYNC_CONCURRENCY };
+module.exports = { createSync, verifySignature, mapPool, SYNC_CONCURRENCY, directoryRow };

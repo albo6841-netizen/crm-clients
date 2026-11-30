@@ -586,6 +586,7 @@ async function loadMorning(){
     for(const d of mdocs){ if(!by.has(d.customer_id)) by.set(d.customer_id,[]); by.get(d.customer_id).push(d); }
     state.mdocs=mdocs; state.docsBy=by; state.mclients=cl||[]; state.msync=(st&&st[0])||null;
     state.mstate='ok'; state.merr=''; state.mloadedAt=new Date().toISOString();
+    if(state.isAdmin) await loadDirectory();   // onglet « מורנינג » : rechargé avec les autres données Morning
   }catch(e){
     console.error(e); state.merr=String((e&&e.message)||e);
     // échec : on GARDE les dernières données connues (marquées anciennes) ; sans données, « indisponible », jamais zéro
@@ -640,7 +641,7 @@ const state = {
   filterType:'', filterVisit:false,
   form: JSON.parse(JSON.stringify(BLANK)),
   isDesktop: window.matchMedia('(min-width:900px)').matches,
-  returns: [], retAllClosed:false, isAdmin:false,
+  returns: [], retAllClosed:false, isAdmin:false, mdir: [], mdirHidden:false,
   stores: [], tasks: [], trips: [], drivers: [], dproofs: [], ddocs: [], dnotes: [], dsigs: [], dlinks: [], linkUrls: {}, noAccess:null, mdocs: [], mclients: [], msync: null, mstate:'loading', merr:'', mloadedAt:null, moneyFilter:'open', moneyAll:false, moneyQuery:'', ledgerAll:false, selTrip:null, taskFilter:'open', taskModal:null,
   route: { date:'', startAddr:'', endAddr:'', tripId:'', startTime:'', computed:null, computing:false },
   tour: { mode:'list', allPast:false, allPastDl:false },
@@ -706,7 +707,8 @@ function render(){
   const t=state.tab;
   const body = state.loading ? centered(`<div class="spinner"></div>`)
     : t==='list' ? screenClients() : t==='profile' ? screenProfile() : t==='map' ? screenMap()
-    : t==='tasks' ? screenTasks() : t==='deliveries' ? screenDeliveries() : t==='trip' ? screenTrip() : t==='money' ? screenMoney() : screenToday();
+    : t==='tasks' ? screenTasks() : t==='deliveries' ? screenDeliveries() : t==='trip' ? screenTrip() : t==='money' ? screenMoney()
+    : t==='mdir' && state.isAdmin ? screenMorningDir() : screenToday();
   app.innerHTML = `<div class="u-app">${sidebar()}<main class="u-content">${body}</main></div>${bottomNav()}`;
   wire();
   if(state.loading) return renderToast();
@@ -762,17 +764,20 @@ function wireLogin(){
 async function logout(){ await sb.auth.signOut(); }
 
 /* ---------- navigation : barre de côté (ordinateur) et barre du bas (téléphone) ---------- */
-const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה']];
+const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
+const ADMIN_TABS=new Set(['mdir']);   // onglets réservés à l'administrateur (la base le revérifie)
 function navActive(){
   const t=state.tab;
-  if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries'})[state.profileBack] || 'list';
+  if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || 'list';
   if(t==='trip') return 'tasks';   // journées du commercial ET tournées des livreurs : sous « מסלולים »
   return t;
 }
 function navButtons(mobile){
   const a=navActive(), nRet=Returns.myActions(state.returns, meWho());   // retours qui attendent une action de moi
-  const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>` : '';
-  return NAVS.map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
+  const nDir=state.isAdmin ? morningAbsent().absent.length : 0;   // clients Morning pas encore dans le CRM
+  const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>`
+    : id==='mdir'&&nDir ? `<i class="u-nbadge" title="${nDir} לקוחות במורנינג שאינם ב-CRM">${nDir}</i>` : '';
+  return NAVS.filter(([id])=>!ADMIN_TABS.has(id) || state.isAdmin).map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
 }
 function sidebar(){
   return `<aside class="u-side">
@@ -1145,7 +1150,7 @@ function screenProfile(){
   const s=state.stores.find(x=>x.id===state.sel);
   if(!s){ state.tab='list'; return screenClients(); }
   state.form=JSON.parse(JSON.stringify(s)); if(!state.form.emails||!state.form.emails.length) state.form.emails=[''];
-  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול'],deliveries:['deliveries','חזרות']})[state.profileBack] || ['list','כל הלקוחות'];
+  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול'],deliveries:['deliveries','חזרות'],mdir:['mdir','מורנינג']})[state.profileBack] || ['list','כל הלקוחות'];
   const phone=(s.phone||'').trim()||(s.phone2||'').trim(), nav=custNavUrl(s), tab=state.profileTab||'summary';
   const tabs=[['summary','סקירה'],['account','חשבון'],['visits','ביקורים'],['details','פרטים']];
   const body = tab==='account'?profileAccount(s) : tab==='visits'?profileVisits(s) : tab==='details'?profileDetails(s) : profileSummary(s);
@@ -1357,13 +1362,14 @@ function wireAccounting(){
   };
 }
 /* ---------- fenêtre « לקוח חדש » / « עריכת לקוח » : l'essentiel d'abord, le reste replié ---------- */
-function clientForm(id){
+// preset : champs pré-remplis (onglet « מורנינג » : nouveau client depuis Morning, ou ח.פ ajouté à une fiche existante)
+function clientForm(id, preset){
   const s=id?state.stores.find(x=>x.id===id):null;
-  const f=JSON.parse(JSON.stringify(s||BLANK));
+  const f=JSON.parse(JSON.stringify(Object.assign({}, s||BLANK, preset||{})));
   const inp=(k,label,o={})=>`<div class="${o.wide?'u-wide':''}"><label for="cf_${k}">${label}</label><input id="cf_${k}" maxlength="${o.max||160}" value="${esc(f[k]||'')}"${o.ltr?' dir="ltr"':''}${o.type?` type="${o.type}"`:''}${o.mode?` inputmode="${o.mode}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.list?` list="${o.list}"`:''} autocomplete="off"></div>`;
   const terms=TERMS;
   if(f.terms && !terms.includes(f.terms)) terms.push(f.terms);
-  const sh=trSheet(s?'עריכת לקוח':'לקוח חדש', `<p class="tr-muted" style="margin:6px 0 0">מתחילים בפרטים החשובים. את היתר משלימים בהמשך.</p>
+  const sh=trSheet(s?'עריכת לקוח':preset?'לקוח חדש ממורנינג':'לקוח חדש', `<p class="tr-muted" style="margin:6px 0 0">${preset?(s?'הח.פ ממורנינג מולא · שומרים כדי לחבר את החשבוניות.':'הפרטים מולאו ממורנינג · בודקים ושומרים.'):'מתחילים בפרטים החשובים. את היתר משלימים בהמשך.'}</p>
     <div class="u-formgrid">
       ${inp('name','שם העסק *',{wide:1})}
       <div class="u-wide"><label for="cf_street">כתובת · מקלידים ובוחרים מהרשימה</label><input id="cf_street" maxlength="160" value="${esc(f.street||'')}" placeholder="רחוב, מספר ועיר" autocomplete="off">
@@ -1374,7 +1380,7 @@ function clientForm(id){
     </div>
     <datalist id="cfCities">${clientCities().map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist>
     <datalist id="cfTrades">${['קיוסק','מכולת','מיני סופר','סופר','מעדנייה'].map(o=>`<option value="${o}"></option>`).join('')}</datalist>
-    <details class="u-more"><summary>פרטים נוספים · ח.פ, מייל, תנאי תשלום, בנק</summary>
+    <details class="u-more"${preset?' open':''}><summary>פרטים נוספים · ח.פ, מייל, תנאי תשלום, בנק</summary>
       <div class="u-formgrid">
         ${inp('taxId','ח.פ / עוסק מורשה · לחיבור למורנינג',{ltr:1,mode:'numeric',wide:1})}
         ${inp('trade','סוג עסק',{list:'cfTrades'})}${inp('phone2','טלפון נוסף',{type:'tel',ltr:1})}
@@ -1414,9 +1420,13 @@ function clientForm(id){
     if(error){ console.error(error); flash('שגיאה בשמירה'); btn.disabled=false; btn.textContent='שמירת לקוח'; return; }
     const vr=await dbWrite(sb.from('customers').update(visitRow(next)).eq('id',next.id));
     await reload(); sh.close();
+    // Fiche existante qui reçoit (ou change de) ח.פ : on va chercher tout de suite ses factures dans Morning.
+    // (Nouveau client : l'ouverture de sa fiche juste après s'en charge déjà — refreshLedgerIfOld.)
+    if(s && (next.taxId||'').trim() && (s.taxId||'').trim()!==(next.taxId||'').trim())
+      requestMorningSync(next.id).then(async r=>{ if(r&&r.ok&&!r.skipped){ await loadMorning(); refreshMoneyViews(); } });
     if(!vr.ok){ console.error(vr.error); render(); flash('פרטי הלקוח נשמרו, אבל נתוני הביקור לא נשמרו · כדאי לבדוק'); return; }
     if(s){ render(); flash('פרטי הלקוח נשמרו'+(moved&&!parseLL(next.gps)?' · מיקום לא מאומת: בוחרים במפה או מהרשימה':'')); }
-    else { openProfile(next.id,'summary','list'); flash(parseLL(next.gps)?'הלקוח נוסף':'הלקוח נוסף · המיקום לא נמצא, אפשר לבחור במפה'); }
+    else { openProfile(next.id,'summary',preset?'mdir':'list'); flash(parseLL(next.gps)?'הלקוח נוסף':'הלקוח נוסף · המיקום לא נמצא, אפשר לבחור במפה'); }
   };
 }
 
@@ -3904,7 +3914,7 @@ function syncRouteMap(){
 function openProfile(id, tab, back){
   const s=state.stores.find(x=>x.id===id); if(!s) return;
   if(back) state.profileBack=back;
-  else if(state.tab!=='profile') state.profileBack = ({trip:'trip',money:'money',today:'today',map:'map',deliveries:'deliveries'})[state.tab] || 'list';
+  else if(state.tab!=='profile') state.profileBack = ({trip:'trip',money:'money',today:'today',map:'map',deliveries:'deliveries',mdir:'mdir'})[state.tab] || 'list';
   state.tab='profile'; state.sel=id; state.mode='view'; state.profileTab=tab||'summary'; state.ledgerAll=false;
   render(); window.scrollTo(0,0);
   refreshLedgerIfOld(id);
@@ -3921,7 +3931,7 @@ function newStore(){ clientForm(); }
 function goTab(id){
   if(id==='add'){ clientForm(); return; }
   state.tab=id; render(); window.scrollTo(0,0);
-  if(id==='money') maybeAutoSync('open');   // כספים : chiffres Morning les plus frais possible
+  if(id==='money'||id==='mdir') maybeAutoSync('open');   // כספים / מורנינג : données Morning les plus fraîches possible
 }
 
 function wire(){
@@ -3952,6 +3962,13 @@ function wire(){
   const search=$('#search');
   if(search) search.oninput=()=>{ state.query=search.value; refreshClientResults(); };
   bindOpen();
+
+  // מורנינג (administrateur) : clients Morning absents du CRM
+  all('[data-mdir-add]', b=> b.onclick=()=>mdirAdd(b.dataset.mdirAdd));
+  all('[data-mdir-link]', b=> b.onclick=()=>mdirLink(b.dataset.mdirLink, b.dataset.store));
+  all('[data-mdir-hide]', b=> b.onclick=()=>{ b.disabled=true; mdirSetHidden(b.dataset.mdirHide, true); });
+  all('[data-mdir-unhide]', b=> b.onclick=()=>{ b.disabled=true; mdirSetHidden(b.dataset.mdirUnhide, false); });
+  all('[data-mdir-hiddenbox]', el=> el.ontoggle=()=>{ state.mdirHidden=el.open; });
 
   // חזרות (retours clients)
   all('[data-ret-new]', b=> b.onclick=()=>newReturnSheet(b.dataset.retNew||''));
@@ -4340,6 +4357,76 @@ function moneyListsHtml(){
 function wireMoneyLists(root){
   wireMoney(root); bindOpen();
 }
+/* ==========================================================================
+   מורנינג — onglet de l'administrateur : clients présents dans Morning mais pas dans le CRM
+   (table morning_directory, remplie par la synchro et l'alerte Morning « client/created » ; lecture : is_admin)
+   ========================================================================== */
+async function loadDirectory(){
+  if(!state.isAdmin){ state.mdir=[]; return; }
+  try{
+    const { data, error }=await sb.from('morning_directory').select('*').order('morning_created_at',{ ascending:false, nullsFirst:false });
+    if(error){ console.error(error); return; }   // on garde la dernière liste connue
+    state.mdir=data||[];
+  }catch(e){ console.error(e); }
+}
+// Absents = clients Morning qu'aucun client du CRM ne relie (même règle que la synchro : le ח.פ)
+function morningAbsent(){
+  const customers=state.stores.map(s=>({ id:s.id, tax_id:s.taxId }));
+  const { links }=Ledger.matchClients(customers, state.mdir.map(d=>({ id:d.morning_id, taxId:d.tax_id })));
+  const linked=new Set(links.map(l=>l.morning.id));
+  const all=state.mdir.filter(d=>!linked.has(d.morning_id));
+  return { absent:all.filter(d=>!d.hidden_at), hidden:all.filter(d=>d.hidden_at) };
+}
+const normName=n=>String(n||'').toLowerCase().replace(/בע["״׳']?מ/g,'').replace(/["״׳'`.,\-()]/g,'').replace(/\s+/g,' ').trim();
+// Un client du CRM au nom très proche (souvent le même client, saisi sans ח.פ dans le CRM)
+function similarStore(d){
+  const n=normName(d.name); if(n.length<3) return null;
+  return state.stores.find(s=>{ const m=normName(s.name); return m && (m===n || (m.length>=4 && n.length>=4 && (m.includes(n)||n.includes(m)))); }) || null;
+}
+// Fiche « nouveau client » pré-remplie avec ce que Morning sait
+function mdirPreset(d){
+  const ph=d.phone||d.mobile||'';
+  return { name:d.name||'', city:d.city||'', street:d.address||'', zip:d.zip||'', taxId:d.tax_id||'', phone:ph,
+    phone2:(d.phone&&d.mobile&&d.mobile!==d.phone)?d.mobile:'', emails:(d.emails&&d.emails.length)?d.emails:[''],
+    contact:d.contact||'', bank:d.bank_name||'', branch:d.bank_branch||'', account:d.bank_account||'' };
+}
+function mdirCard(d){
+  const owes=Number(d.balance_amount)<0 ? -Number(d.balance_amount) : 0;   // Morning : solde négatif = le client doit
+  const sim=similarStore(d);
+  const created=d.morning_created_at?retDate(d.morning_created_at):'';
+  const meta=[d.tax_id?'ח.פ '+esc(d.tax_id):'', esc(d.phone||d.mobile||''), created?'נוצר במורנינג '+created:''].filter(Boolean).join(' · ');
+  return `<article class="ret-card">
+    <div class="u-row"><h3>${esc(d.name||'ללא שם')}</h3>${owes?`<span class="u-badge debt">יתרה במורנינג ${money(owes)}</span>`:''}</div>
+    <div class="u-muted">${esc([d.city, d.address].filter(Boolean).join(' · '))||'אין כתובת במורנינג'}</div>
+    ${meta?`<div class="u-muted">${meta}</div>`:''}
+    ${!d.tax_id?`<div class="u-tone-warn" style="margin-top:6px">אין ח.פ במורנינג: בלי ח.פ החשבוניות לא יתחברו ל-CRM</div>`:''}
+    ${sim?`<div class="u-tone-warn" style="margin-top:6px">ב-CRM יש לקוח בשם דומה: ${esc(sim.name)}${sim.taxId?'':' (בלי ח.פ)'}</div>`:''}
+    <div class="ret-acts">${d.hidden_at?`<button class="u-btn ghost" data-mdir-unhide="${esc(d.morning_id)}">החזרה לרשימה</button>`
+      :`<button class="u-btn primary" data-mdir-add="${esc(d.morning_id)}">＋ הוספה ל-CRM</button>
+        ${sim&&d.tax_id?`<button class="u-btn ghost" data-mdir-link="${esc(d.morning_id)}" data-store="${sim.id}">זה ${esc(sim.name)} · הוספת ח.פ</button>`:''}
+        <button class="u-link" data-mdir-hide="${esc(d.morning_id)}">הסתרה</button>`}</div>
+  </article>`;
+}
+function screenMorningDir(){
+  const { absent, hidden }=morningAbsent();
+  return `${uHeader('לקוחות שיש במורנינג ואין ב-CRM · רק אצלך','מורנינג','')}
+    ${!state.mdir.length?`<div class="u-card u-empty">הרשימה עוד לא נטענה ממורנינג · היא מתעדכנת בכל פתיחה של האפליקציה</div>`
+      : absent.length?absent.map(mdirCard).join(''):`<div class="u-card u-empty">✓ כל הלקוחות של מורנינג נמצאים ב-CRM</div>`}
+    ${hidden.length?`<details class="u-card" ${state.mdirHidden?'open':''} data-mdir-hiddenbox><summary>מוסתרים · ${hidden.length}</summary>${hidden.map(mdirCard).join('')}</details>`:''}
+    <div class="u-help">הרשימה מתעדכנת ממורנינג בכל פתיחה של האפליקציה (ומיד, אם במורנינג מוגדרת התראה „לקוח נוצר”). „הוספה ל-CRM” פותחת כרטיס לקוח חדש עם הפרטים ממורנינג; אחרי השמירה הלקוח יוצא מהרשימה והחשבוניות שלו מגיעות תוך כמה שניות. „הסתרה” – ללקוחות שלא צריכים להיות ב-CRM.</div>`;
+}
+async function mdirSetHidden(id, hide){
+  try{
+    const { data, error }=await sb.from('morning_directory').update(hide?{ hidden_at:new Date().toISOString(), hidden_by:meId() }:{ hidden_at:null, hidden_by:null })
+      .eq('morning_id',id).select('morning_id');
+    if(error||!data||!data.length){ console.error(error); flash('לא נשמר · אפשר לנסות שוב'); return; }
+  }catch(e){ console.error(e); flash('לא נשמר · אפשר לנסות שוב'); return; }
+  await loadDirectory(); render(); flash(hide?'הלקוח הוסתר':'הלקוח חזר לרשימה');
+}
+function mdirAdd(id){ const d=state.mdir.find(x=>x.morning_id===id); if(d) clientForm(null, mdirPreset(d)); }
+// Même client déjà dans le CRM (sans ח.פ) : on ouvre sa fiche avec le ח.פ de Morning, il suffit d'enregistrer
+function mdirLink(id, storeId){ const d=state.mdir.find(x=>x.morning_id===id); if(d) clientForm(storeId, { taxId:d.tax_id||'' }); }
+
 // « Ce qu'il doit » : la fiche du client, directement sur l'onglet חשבון
 function openDebtPage(cid){ openProfile(cid,'account','money'); }
 function refreshMoneyLists(){
@@ -4429,6 +4516,11 @@ async function enterApp(){
         await loadReturns();
         softRender();
       })
+      // onglet « מורנינג » (la base n'envoie ces changements qu'à l'administrateur)
+      .on('postgres_changes',{event:'*',schema:'public',table:'morning_directory'}, async ()=>{
+        await loadDirectory();
+        softRender();
+      })
       // livraisons : photos reçues, notifications, livreurs
       .on('postgres_changes',{event:'*',schema:'public',table:'delivery_proofs'}, deliveryChanged)
       .on('postgres_changes',{event:'*',schema:'public',table:'delivery_notifications'}, deliveryChanged)
@@ -4451,7 +4543,7 @@ function leaveApp(){
   if(_autoTimer){ clearInterval(_autoTimer); _autoTimer=null; } _autoTry=0;
   if(_channel){ try{ sb.removeChannel(_channel); }catch(e){} _channel=null; }
   if(_channelTasks){ try{ sb.removeChannel(_channelTasks); }catch(e){} _channelTasks=null; }
-  state.returns=[]; state.retAllClosed=false; state.isAdmin=false;
+  state.returns=[]; state.retAllClosed=false; state.isAdmin=false; state.mdir=[]; state.mdirHidden=false;
   state.stores=[]; state.tasks=[]; state.trips=[]; state.drivers=[]; state.dproofs=[]; state.ddocs=[]; state.dnotes=[]; state.dsigs=[]; state.dlinks=[]; state.linkUrls={}; state.noAccess=null; state.mdocs=[]; state.mclients=[]; state.msync=null; state.mstate='loading'; state.merr=''; state.mloadedAt=null; state.docsBy=new Map(); state.tab='today'; state.sel=null; state.selTrip=null;
 }
 

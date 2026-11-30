@@ -77,13 +77,15 @@ function webhookHandler({ env, sync, log = console.error }) {
       return res.status(401).end();
     }
     const topic = req.headers['x-webhook-topic'];
-    if (topic !== 'document/created') return res.status(200).json({ ok: true, ignored: true });
+    // document créé → factures du client ; client créé → annuaire (onglet « מורנינג » de l'administrateur)
+    const handle = topic === 'document/created' ? sync.onDocumentCreated : topic === 'client/created' ? sync.onClientCreated : null;
+    if (!handle) return res.status(200).json({ ok: true, ignored: true });
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch (_) { return res.status(400).end(); }
     const id = body && (body.id || (body.data && body.data.id));
     if (!id) return res.status(200).json({ ok: true, ignored: true });
     try {
-      const r = await sync.onDocumentCreated(String(id));
+      const r = await handle(String(id));
       return res.status(200).json({ ok: true, stored: r.stored });
     } catch (e) {
       // On répond 200 : après 15 échecs Morning désactive l'alerte. La synchro de nuit rattrapera ce document.

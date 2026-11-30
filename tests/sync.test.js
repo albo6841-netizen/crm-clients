@@ -48,6 +48,9 @@ function fakeWorld() {
     async uploadPdf(path, buf) { this.files.set(path, buf); },
     async removePdfs(paths) { for (const p of paths) this.files.delete(p); },
     async setState(s) { Object.assign(this.state, s); },
+    directory: new Map(),   // tous les clients Morning (onglet מורנינג de l'administrateur)
+    async upsertDirectory(rows) { for (const r of rows) this.directory.set(r.morning_id, { ...(this.directory.get(r.morning_id) || {}), ...r }); },
+    async deleteDirectoryNotIn(ids) { for (const id of [...this.directory.keys()]) if (!ids.includes(id)) this.directory.delete(id); },
   };
   return { morning, store, sync: createSync({ morning, store, now: () => new Date('2026-10-30T10:00:00Z') }) };
 }
@@ -115,6 +118,66 @@ test('synchro complète : si une fiche échoue, la synchro est signalée en erre
   await assert.rejects(() => sync.syncAll(), /Morning 500/);
   assert.ok(!store.state.last_ok);
   assert.match(store.state.last_error, /Morning 500/);
+});
+
+// Onglet « מורנינג » (administrateur) : tous les clients Morning, pour voir ceux qui manquent au CRM
+test('annuaire : la synchro complète copie TOUS les clients Morning, même hors CRM, et retire ceux supprimés de Morning', async () => {
+  const { morning, store, sync } = fakeWorld();
+  store.directory.set('m-gone', { morning_id: 'm-gone', name: 'supprimé de Morning' });
+  store.directory.set('m-other', { morning_id: 'm-other', hidden_at: '2026-11-01T00:00:00Z' });   // caché par l'administrateur
+  morning.clients[1].creationDate = 1794117959;
+  morning.clients[1].city = 'נתניה'; morning.clients[1].phone = '050-1'; morning.clients[1].emails = ['a@b.c']; morning.clients[1].contactPerson = 'דני';
+  await sync.syncAll();
+  assert.deepEqual([...store.directory.keys()].sort(), ['m-deal', 'm-other', 'm-pinsker']);
+  const o = store.directory.get('m-other');
+  assert.equal(o.name, 'לקוח לא ב-CRM');
+  assert.equal(o.tax_id, '999999999');
+  assert.equal(o.city, 'נתניה');
+  assert.equal(o.phone, '050-1');
+  assert.deepEqual(o.emails, ['a@b.c']);
+  assert.equal(o.contact, 'דני');
+  assert.equal(o.morning_created_at, new Date(1794117959 * 1000).toISOString());
+  assert.equal(o.balance_amount, -5);
+  assert.equal(o.active, true);
+  assert.equal(o.hidden_at, '2026-11-01T00:00:00Z', 'le masquage choisi dans le CRM est gardé');
+  assert.ok(!('hidden_at' in L_row(o)), 'la synchro n\'écrit jamais hidden_at');
+});
+const L_row = r => { const { hidden_at, ...rest } = r; void hidden_at; return rest; };
+
+test('annuaire : la ligne envoyée par la synchro ne contient pas hidden_at (le masquage n\'est jamais écrasé)', () => {
+  const { directoryRow } = require('../api/_lib/sync.js');
+  const row = directoryRow({ id: 'x', name: 'n', taxId: '1', active: false, emails: null, creationDate: 'pas un nombre' }, '2026-11-30T00:00:00Z');
+  assert.ok(!('hidden_at' in row) && !('hidden_by' in row));
+  assert.equal(row.active, false);
+  assert.deepEqual(row.emails, []);
+  assert.equal(row.morning_created_at, null);
+  assert.equal(row.synced_at, '2026-11-30T00:00:00Z');
+});
+
+test('annuaire : Morning renvoie une liste vide → on ne retire rien (pas d\'effacement sur une réponse douteuse)', async () => {
+  const { morning, store, sync } = fakeWorld();
+  store.directory.set('m-deal', { morning_id: 'm-deal', hidden_at: 'x' });
+  morning.clients = [];
+  await sync.syncAll();
+  assert.ok(store.directory.has('m-deal'));
+});
+
+test('annuaire en panne (ex. table pas encore créée) : la synchro des factures se fait quand même', async () => {
+  const { store, sync } = fakeWorld();
+  store.upsertDirectory = async () => { throw new Error('relation morning_directory does not exist'); };
+  const r = await sync.syncAll();
+  assert.deepEqual([...store.docs.keys()].sort(), ['d1', 'd2', 'p1']);
+  assert.ok(store.state.last_ok);
+  assert.match(r.directoryError, /morning_directory/);
+});
+
+test('alerte Morning « client créé » : le client rejoint l\'annuaire tout de suite', async () => {
+  const { morning, store, sync } = fakeWorld();
+  morning.clients.push({ id: 'm-new', name: 'חדש', taxId: '555', active: true, city: 'יבנה' });
+  const r = await sync.onClientCreated('m-new');
+  assert.equal(r.stored, true);
+  assert.equal(store.directory.get('m-new').city, 'יבנה');
+  assert.ok(morning.calls.includes('getClient:m-new'));
 });
 
 test('synchro d\'un seul client : ne touche que lui', async () => {
