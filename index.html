@@ -4314,7 +4314,7 @@ function screenMoney(){
       ${metric('מתוכן בפיגור', mMoney(Math.round(overdue)), !mReady()?mNA():'לפי מועד התשלום במורנינג')}
       ${metric('נגבה החודש', mMoney(Math.round(monthRec)), !mReady()?mNA():'קבלות החודש')}
     </div>
-    <input id="moneySearch" class="u-field" type="search" aria-label="חיפוש בכספים" placeholder="חיפוש לקוח, עיר או מספר מסמך" value="${esc(state.moneyQuery)}" autocomplete="off">
+    <input id="moneySearch" class="u-field" type="search" aria-label="חיפוש בכספים" placeholder="חיפוש לקוח, עיר או מספר חשבונית" value="${esc(state.moneyQuery)}" autocomplete="off">
     <div class="u-filters"><button class="u-chip${!state.lateOnly?' on':''}" data-lateonly="0">כל היתרות</button><button class="u-chip${state.lateOnly?' on':''}" data-lateonly="1">בפיגור בלבד</button></div>
     <div id="moneyLists">${moneyListsHtml()}</div>
     <div class="u-help">מורנינג הוא מקור הנתונים, והם מתעדכנים אוטומטית. היתרה = מה שנשאר לתשלום בחשבוניות הפתוחות. תשלום שלא שויך לחשבונית מוצג בכרטיס הלקוח ואינו מנוכה מהיתרה.${unlinked?' '+(unlinked===1?'לקוח אחד לא מקושר':unlinked+' לקוחות לא מקושרים')+' למורנינג (אין ח.פ או שהח.פ לא נמצא).':''}</div>`;
@@ -4325,30 +4325,19 @@ function moneyQueryMatch(store, doc){
   if(store && ((store.name||'').toLowerCase().includes(q) || (store.city||'').toLowerCase().includes(q))) return true;
   return !!(doc && String(doc.number||'').includes(q));
 }
-// Clients qui doivent (du plus gros au plus petit) + liste des documents, filtrés par la recherche
+// Clients qui doivent (du plus gros au plus petit), filtrés par la recherche.
+// Les factures elles-mêmes ne sont affichées QUE dans la fiche du client (onglet חשבון) — demande du 30/11.
+// Chercher un numéro de facture fait apparaître le client qui l'a.
 function moneyListsHtml(){
-  if(!mReady()) return `<div class="u-card pad0"><div class="u-empty">${mNA()}. היתרות והחשבוניות יוצגו כשהטעינה ממורנינג תצליח.</div></div>`;
+  if(!mReady()) return `<div class="u-card pad0"><div class="u-empty">${mNA()}. היתרות יוצגו כשהטעינה ממורנינג תצליח.</div></div>`;
   const q=(state.moneyQuery||'').trim();
-  const storeOf=id=>state.stores.find(s=>s.id===id);
-  const debtors=debtorRows().filter(x=>moneyQueryMatch(x.c) && (!state.lateOnly || x.od>0)).sort((a,b)=>b.due-a.due);
-  const f=state.moneyFilter||'open';
-  const FILTERS={ all:null, invoice:[305,320], credit:[330], receipt:[400,320] };
-  const openAll=Ledger.openInvoices(state.mdocs).filter(d=>moneyQueryMatch(storeOf(d.customer_id), d) && (!state.lateOnly || Ledger.daysLate(d,todayStr())>0));
-  const listAll = f==='open' ? openAll : state.mdocs.filter(d=> (!FILTERS[f] || FILTERS[f].includes(d.type)) && moneyQueryMatch(storeOf(d.customer_id), d));
-  const list = state.moneyAll ? listAll : listAll.slice(0,60);
-  const rows = f==='open' ? list.map(d=>invRow(d,true)).join('') : list.map(d=>docRow(d,true)).join('');
-  const chip=(id,label)=>`<button class="u-chip${f===id?' on':''}" data-moneyfilter="${id}">${label}</button>`;
-  return `<p class="u-muted" style="margin:0">${debtors.length?'מהיתרה הגבוהה לנמוכה':''}</p>
-    <div class="u-card pad0">${debtors.length?debtors.map(x=>clientRow(x.c,'account')).join(''):`<div class="u-empty">${q||state.lateOnly?'אין יתרות תואמות':'✓ אין יתרות פתוחות'}</div>`}</div>
-    <div class="u-sechead"><h2>${f==='open'?'חשבוניות פתוחות':'מסמכים'}</h2></div>
-    <div class="u-filters" style="margin-top:0">${chip('open','פתוחות ('+openAll.length+')')}${chip('all','הכל')}${chip('invoice','חשבוניות')}${chip('credit','זיכויים')}${chip('receipt','קבלות')}</div>
-    <div class="u-card pad0">${rows||`<div class="u-empty">${f==='open'?(q?'לא נמצאו חשבוניות פתוחות':'✓ אין חשבוניות פתוחות'):(q?'לא נמצאו מסמכים':'אין מסמכים — עוד לא בוצע עדכון ממורנינג')}</div>`}</div>
-    ${listAll.length>list.length?`<button class="u-btn ghost u-full" data-moneyall>הצג את כל ${listAll.length} המסמכים</button>`:''}`;
+  const hasDoc=c=>!!q && customerDocs(c.id).some(d=>moneyQueryMatch(null, d));
+  const debtors=debtorRows().filter(x=>(moneyQueryMatch(x.c) || hasDoc(x.c)) && (!state.lateOnly || x.od>0)).sort((a,b)=>b.due-a.due);
+  return `<p class="u-muted" style="margin:0">${debtors.length?'מהיתרה הגבוהה לנמוכה · החשבוניות מופיעות בכרטיס הלקוח':''}</p>
+    <div class="u-card pad0">${debtors.length?debtors.map(x=>clientRow(x.c,'account')).join(''):`<div class="u-empty">${q||state.lateOnly?'אין יתרות תואמות':'✓ אין יתרות פתוחות'}</div>`}</div>`;
 }
-// Boutons des listes de כספים (rappelé après chaque frappe dans la recherche, sans redessiner la page)
+// Liste de כספים (rappelé après chaque frappe dans la recherche, sans redessiner la page)
 function wireMoneyLists(root){
-  root.querySelectorAll('[data-moneyfilter]').forEach(b=> b.onclick=()=>{ state.moneyFilter=b.dataset.moneyfilter; state.moneyAll=false; refreshMoneyLists(); });
-  const ma=root.querySelector('[data-moneyall]'); if(ma) ma.onclick=()=>{ state.moneyAll=true; refreshMoneyLists(); };
   wireMoney(root); bindOpen();
 }
 // « Ce qu'il doit » : la fiche du client, directement sur l'onglet חשבון
