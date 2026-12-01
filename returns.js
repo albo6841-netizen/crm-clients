@@ -107,6 +107,22 @@
     }
     return [...map.values()];   // le plus récemment acheté d'abord
   }
+  // Recherche pendant la frappe : tous les mots tapés doivent se trouver dans le nom (ou le n° catalogue).
+  // Ordre : le nom commence par ce qui est tapé, puis un mot du nom commence par ça, puis le reste ;
+  // à égalité, le produit acheté le plus souvent, puis le plus récent (ordre d'origine).
+  function searchProducts(ps, q, limit = 8) {
+    const norm = s => String(s || '').toLowerCase().replace(/[׳'"״]/g, '').replace(/\s+/g, ' ').trim();
+    const t = norm(q); if (!t) return [];
+    const words = t.split(' ');
+    return (ps || []).map((p, i) => {
+      const n = norm(p.name), k = n + ' ' + norm(p.sku);
+      if (!words.every(w => k.includes(w))) return null;
+      const rank = n.startsWith(t) ? 0 : (' ' + n).includes(' ' + words[0]) ? 1 : 2;
+      return { p, i, rank };
+    }).filter(Boolean)
+      .sort((a, b) => a.rank - b.rank || (b.p.times || 0) - (a.p.times || 0) || a.i - b.i)
+      .slice(0, limit).map(x => x.p);
+  }
   // Noms de produits déjà utilisés (suggestions), du plus fréquent au moins fréquent
   function knownProducts(list) {
     const n = new Map();
@@ -114,7 +130,7 @@
     return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'he')).map(e => e[0]);
   }
 
-  const api = { parseLines, formatLines, total, productsOf, knownProducts, REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
+  const api = { parseLines, formatLines, total, productsOf, searchProducts, knownProducts, REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Returns = api;
 })(typeof self !== 'undefined' ? self : this);

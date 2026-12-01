@@ -126,3 +126,17 @@ test('produits du client d\'après ses factures : prix le plus récent, factures
   const ps = R.productsOf(docs);
   assert.deepEqual(ps.map(p => [p.name, p.price, p.date, p.times, p.qty]), [['חלב 3% 1 ליטר', 6.5, '2026-11-15', 2, 6], ['לחם', 9, '2026-10-01', 1, 2]]);
 });
+
+test('recherche pendant la frappe : tous les mots, début du nom d\'abord, puis les plus achetés', () => {
+  const ps = [
+    { name: 'אואזיס - טרופי 330 מ״ל (24)', times: 6 },
+    { name: 'טסייר – סירופ מנטה ירוקה זירו 600 מ״ל (6)', times: 9 },
+    { name: 'טרופית מיץ', times: 1 },
+    { name: 'ליפטון - אייס תה אפרסק 1.25 ליטר (6)', times: 2, sku: '871' },
+  ];
+  assert.deepEqual(R.searchProducts(ps, 'טרופ').map(p => p.name), ['טרופית מיץ', 'אואזיס - טרופי 330 מ״ל (24)']);
+  assert.deepEqual(R.searchProducts(ps, 'מל 330').map(p => p.name), ['אואזיס - טרופי 330 מ״ל (24)'], 'גרש/מירכאות ignorés, mots dans n\'importe quel ordre');
+  assert.deepEqual(R.searchProducts(ps, '871').map(p => p.name), ['ליפטון - אייס תה אפרסק 1.25 ליטר (6)'], 'par n° catalogue');
+  assert.deepEqual(R.searchProducts(ps, '  '), []);
+  assert.equal(R.searchProducts(ps, 'ל', 2).length, 2);
+});
