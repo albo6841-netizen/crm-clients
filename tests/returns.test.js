@@ -98,3 +98,12 @@ test('nom de fichier sûr pour le stockage : lettres/chiffres, extension gardée
   assert.equal(R.safeExt('sans extension'), 'bin');
   assert.equal(R.safeExt('x.<script>'), 'bin');
 });
+
+test('lignes de produits : écrire puis relire, quantité facultative, anciens textes libres', () => {
+  const txt = R.formatLines([{ name: ' חלב  3% ', qty: '2' }, { name: 'גבינה', qty: '1,5' }, { name: 'יוגורט', qty: '' }, { name: '', qty: '4' }]);
+  assert.equal(txt, '2 × חלב 3%\n1.5 × גבינה\nיוגורט');
+  assert.deepEqual(R.parseLines(txt), [{ name: 'חלב 3%', qty: '2' }, { name: 'גבינה', qty: '1.5' }, { name: 'יוגורט', qty: '' }]);
+  assert.deepEqual(R.parseLines('2 קרטונים, תוקף 28/11'), [{ name: '2 קרטונים, תוקף 28/11', qty: '' }]);
+  assert.equal(R.formatLines([{ name: 'x', qty: '0' }]), 'x');
+  assert.deepEqual(R.knownProducts([{ items: '2 × חלב\n1 × גבינה' }, { items: '3 × חלב' }]), ['חלב', 'גבינה']);
+});

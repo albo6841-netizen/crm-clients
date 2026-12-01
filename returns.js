@@ -69,7 +69,28 @@
     return m ? m[1].toLowerCase() : 'bin';
   }
 
-  const api = { REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
+  // Lignes de produits (libres, sans catalogue) : « 2 × חלב 3% » par ligne dans le champ items.
+  // Une ligne sans quantité reste telle quelle (anciens retours écrits en texte libre).
+  const LINE_RE = /^\s*(\d+(?:[.,]\d+)?)\s*×\s*(.+?)\s*$/;
+  function parseLines(text) {
+    return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const m = LINE_RE.exec(l);
+      return m ? { name: m[2], qty: m[1].replace(',', '.') } : { name: l, qty: '' };
+    });
+  }
+  function formatLines(lines) {
+    return (lines || []).map(l => ({ name: String(l.name || '').replace(/\s+/g, ' ').trim(), qty: String(l.qty == null ? '' : l.qty).trim().replace(',', '.') }))
+      .filter(l => l.name)
+      .map(l => (/^\d+(\.\d+)?$/.test(l.qty) && +l.qty > 0 ? l.qty + ' × ' : '') + l.name).join('\n');
+  }
+  // Noms de produits déjà utilisés (suggestions), du plus fréquent au moins fréquent
+  function knownProducts(list) {
+    const n = new Map();
+    for (const r of list || []) for (const l of parseLines(r.items)) { const k = l.name; n.set(k, (n.get(k) || 0) + 1); }
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'he')).map(e => e[0]);
+  }
+
+  const api = { parseLines, formatLines, knownProducts, REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Returns = api;
 })(typeof self !== 'undefined' ? self : this);
