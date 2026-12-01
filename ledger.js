@@ -168,7 +168,20 @@
     };
   }
 
-  const api = { SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, matchClients, docToRow, r2 };
+  // Lignes de produits d'une facture Morning (tableau income) → [{ name, qty, price, sku }]
+  // price = prix unitaire tel qu'écrit sur la facture. null = Morning n'a pas envoyé les lignes.
+  function incomeLines(doc) {
+    if (!doc || !Array.isArray(doc.income)) return null;
+    const num = v => (v == null || v === '' || !isFinite(Number(v)) ? null : Number(v));
+    return doc.income.map(i => ({
+      name: String((i && i.description) || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      qty: num(i && i.quantity),
+      price: num(i && i.price),
+      sku: i && i.catalogNum ? String(i.catalogNum).trim().slice(0, 60) : null
+    })).filter(l => l.name);
+  }
+
+  const api = { incomeLines, SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, matchClients, docToRow, r2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ledger = api;
 })(typeof self !== 'undefined' ? self : this);

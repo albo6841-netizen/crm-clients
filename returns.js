@@ -69,19 +69,43 @@
     return m ? m[1].toLowerCase() : 'bin';
   }
 
-  // Lignes de produits (libres, sans catalogue) : « 2 × חלב 3% » par ligne dans le champ items.
-  // Une ligne sans quantité reste telle quelle (anciens retours écrits en texte libre).
+  // Lignes de produits : « 2 × חלב 3% · ₪6.5 » par ligne dans le champ items (quantité et prix facultatifs).
+  // Une ligne sans « × » reste telle quelle (anciens retours écrits en texte libre).
   const LINE_RE = /^\s*(\d+(?:[.,]\d+)?)\s*×\s*(.+?)\s*$/;
+  const PRICE_RE = /^(.+?)\s+·\s+₪(\d+(?:\.\d+)?)$/;
+  const numStr = v => { const t = String(v == null ? '' : v).trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) && +t > 0 ? String(+t) : ''; };
   function parseLines(text) {
     return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
       const m = LINE_RE.exec(l);
-      return m ? { name: m[2], qty: m[1].replace(',', '.') } : { name: l, qty: '' };
+      if (!m) return { name: l, qty: '', price: '' };
+      const p = PRICE_RE.exec(m[2]);
+      return { name: p ? p[1] : m[2], qty: m[1].replace(',', '.'), price: p ? p[2] : '' };
     });
   }
   function formatLines(lines) {
-    return (lines || []).map(l => ({ name: String(l.name || '').replace(/\s+/g, ' ').trim(), qty: String(l.qty == null ? '' : l.qty).trim().replace(',', '.') }))
+    return (lines || []).map(l => ({ name: String(l.name || '').replace(/\s+/g, ' ').replace(/×/g, 'x').trim(), qty: numStr(l.qty), price: numStr(l.price) }))
       .filter(l => l.name)
-      .map(l => (/^\d+(\.\d+)?$/.test(l.qty) && +l.qty > 0 ? l.qty + ' × ' : '') + l.name).join('\n');
+      .map(l => l.qty || l.price ? (l.qty || '1') + ' × ' + l.name + (l.price ? ' · ₪' + l.price : '') : l.name).join('\n');
+  }
+  // Total d'un retour (lignes avec prix seulement) ; null = aucun prix
+  function total(text) {
+    const ls = parseLines(text).filter(l => l.price);
+    return ls.length ? Math.round(ls.reduce((s, l) => s + (+l.qty || 1) * +l.price, 0) * 100) / 100 : null;
+  }
+  // Produits achetés par un client, d'après les lignes de ses factures Morning :
+  // un produit = même n° catalogue (sinon même nom) ; prix = celui de la facture la plus récente.
+  function productsOf(docs) {
+    const map = new Map();
+    const sorted = (docs || []).filter(d => Array.isArray(d.lines) && d.status !== 3 && d.status !== 4)   // 3/4 = annulée
+      .sort((a, b) => String(b.doc_date || '').localeCompare(String(a.doc_date || '')));
+    for (const d of sorted) for (const l of d.lines) {
+      const name = String((l && l.name) || '').trim(); if (!name) continue;
+      const key = l.sku ? 'sku:' + l.sku : 'name:' + name;
+      const p = map.get(key);
+      if (!p) map.set(key, { name, sku: l.sku || null, price: l.price == null ? null : +l.price, date: d.doc_date || '', number: d.number || '', times: 1, qty: +l.qty || 0 });
+      else { p.times++; p.qty += +l.qty || 0; }
+    }
+    return [...map.values()];   // le plus récemment acheté d'abord
   }
   // Noms de produits déjà utilisés (suggestions), du plus fréquent au moins fréquent
   function knownProducts(list) {
@@ -90,7 +114,7 @@
     return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'he')).map(e => e[0]);
   }
 
-  const api = { parseLines, formatLines, knownProducts, REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
+  const api = { parseLines, formatLines, total, productsOf, knownProducts, REASONS, reasonLabel, localDay, daysBetween, statusOf, canAck, groups, myActions, openDays, forCustomer, who, safeExt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Returns = api;
 })(typeof self !== 'undefined' ? self : this);

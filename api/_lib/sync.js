@@ -99,6 +99,26 @@ function createSync({ morning, store, now = () => new Date() }) {
     return linked;
   }
 
+  // Lignes de produits des factures (pour les retours : « ce que le client a acheté, à quel prix »).
+  // known = lignes déjà reçues dans la recherche Morning (sinon on ouvre la facture, une demande par facture).
+  // Comme les avoirs : un échec (Morning, ou colonne lines pas encore créée) n'arrête jamais la synchro.
+  async function fillLines(limit, deadline, known) {
+    let todo;
+    try { todo = await store.invoicesWithoutLines(limit); } catch (_) { return 0; }
+    let filled = 0;
+    await mapPool(todo, SYNC_CONCURRENCY, async d => {
+      if (deadline && Date.now() > deadline) return;
+      try {
+        let lines = known && known.get(d.morning_id);
+        if (!lines) lines = L.incomeLines(await morning.getDoc(d.morning_id));
+        if (!lines) return;                         // rien reçu : redemandé au prochain passage
+        await store.setLines(d.morning_id, lines);
+        filled++;
+      } catch (_) { /* redemandé au prochain passage */ }
+    });
+    return filled;
+  }
+
   // Copie dans le stockage privé les PDF originaux pas encore copiés (avec une limite par passage)
   async function copyPdfs(limit, deadline) {
     let copied = 0;
@@ -124,9 +144,11 @@ function createSync({ morning, store, now = () => new Date() }) {
 
       // 1) Morning d'abord, plusieurs fiches à la fois. Si une fiche échoue, on s'arrête AVANT d'écrire :
       //    jamais de base à moitié mise à jour, jamais d'effacement sur une synchro ratée.
+      const known = new Map();                       // lignes de produits déjà présentes dans la recherche
       const perClient = await mapPool(links, SYNC_CONCURRENCY, async l =>
         (await morning.listDocs(l.morning.id)).filter(d => L.SYNC_TYPES.includes(d.type))
-          .map(d => Object.assign(L.docToRow(d, l.customer_id), { morning_client_id: l.morning.id, synced_at: stamp })));
+          .map(d => { const ls = L.incomeLines(d); if (ls) known.set(d.id, ls);
+            return Object.assign(L.docToRow(d, l.customer_id), { morning_client_id: l.morning.id, synced_at: stamp }); }));
       const rows = perClient.flat();
 
       // 2) Fiches Morning qui ne sont plus reliées (client supprimé du CRM, ח.פ changé) → tout effacer
@@ -153,6 +175,7 @@ function createSync({ morning, store, now = () => new Date() }) {
       } catch (e) { directoryError = String((e && e.message) || e).slice(0, 300); }
 
       const credits = await linkCredits(maxPdf, deadline);   // avant les PDF : une petite demande par avoir
+      const lines = await fillLines(maxPdf, deadline, known);
       const pdfs = await copyPdfs(maxPdf, deadline);
 
       if (!customerId) {
@@ -161,7 +184,7 @@ function createSync({ morning, store, now = () => new Date() }) {
           last_error: conflicts.length ? 'ח.פ כפול ב-CRM: ' + conflicts.join(', ') : null
         });
       }
-      return { clients: links.length, documents, credits, pdfs, conflicts, directoryError };
+      return { clients: links.length, documents, credits, lines, pdfs, conflicts, directoryError };
     } catch (e) {
       try { await store.setState({ last_run: stamp, last_error: String((e && e.message) || e).slice(0, 500) }); } catch (_) { /* rien */ }
       throw e;
@@ -182,6 +205,7 @@ function createSync({ morning, store, now = () => new Date() }) {
     await syncClientDocs(link, stamp);
     const deadline = Date.now() + 40000;
     await linkCredits(20, deadline);
+    await fillLines(20, deadline, new Map([[doc.id, L.incomeLines(doc)]].filter(e => e[1])));
     await copyPdfs(20, deadline);
     return { stored: true, customer_id: link.customer_id };
   }
