@@ -198,7 +198,9 @@
   .tr-sheet .rl-row input.rl-qty{flex:0 0 60px;width:60px;text-align:center;padding:12px 4px}
   .tr-sheet .rl-row input.rl-price{flex:0 0 78px;width:78px;text-align:center;padding:12px 4px}
   .rl-total{text-align:left;font-weight:800;margin:2px 0 10px;color:#0d4d4d}
-  .rp-box{margin-top:16px;border:1px solid #dbe6e1;border-radius:14px;padding:12px;background:#f6f9f8}
+  .rp-box{margin-top:12px;border-radius:12px;padding:10px 12px;background:#f2f8f5;font-size:14px;color:#3d5a50}
+  .rl-sug{margin:-2px 0 10px;border:1px solid #c9dcd4;border-radius:12px;background:#fff;box-shadow:0 8px 24px #0d4d4d26;overflow:hidden}
+  .rl-sug .rp-item{padding:8px 12px}
   .rp-box h4{margin:0 0 8px;font-size:15px} .rp-list{max-height:260px;overflow:auto;margin-top:8px}
   .rp-item{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;border:0;border-bottom:1px solid #e3eae5;background:none;padding:8px 2px;text-align:right;font:15px Assistant,sans-serif;color:#173f3b;cursor:pointer}
   .rp-item:last-child{border:0} .rp-item .u-grow{min-width:0} .rp-item small{display:block;color:#5d6f6c;font-size:13px}
@@ -2456,18 +2458,18 @@ function retLinesEditor(items){
   return `<label>מוצרים שחוזרים</label><div class="rl-head" aria-hidden="true"><span>מוצר</span><span>כמות</span><span>מחיר ₪</span><span></span></div>
     <div id="rtLines">${ls.map(retLineRow).join('')}</div><div class="rl-total" id="rtTotal"></div>
     <button type="button" class="tr-btn tr-full" data-rl-add>＋ הוספת מוצר</button>
-    <div class="rp-box" id="rtPick" hidden></div>
-    <datalist id="rtProducts">${Returns.knownProducts(state.returns).slice(0,200).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+    <div class="rp-box" id="rtPick" hidden></div>`;
 }
 function retLineRow(l){
-  return `<div class="rl-row"><input class="rl-name" list="rtProducts" maxlength="200" placeholder="שם המוצר" aria-label="מוצר" value="${esc(l.name)}">
+  return `<div class="rl-row"><input class="rl-name" maxlength="200" placeholder="שם המוצר" aria-label="מוצר" autocomplete="off" value="${esc(l.name)}">
     <input class="rl-qty" type="number" inputmode="decimal" min="0" step="any" aria-label="כמות" value="${esc(l.qty)}">
     <input class="rl-price" type="number" inputmode="decimal" min="0" step="any" aria-label="מחיר ליחידה" placeholder="—" value="${esc(l.price||'')}">
     <button type="button" class="rl-rm" data-rl-rm aria-label="הסרת השורה">×</button></div>`;
 }
 function wireLines(sh){
   const box=sh.q('#rtLines');
-  const add=()=>{ box.insertAdjacentHTML('beforeend', retLineRow({ name:'', qty:'1' })); box.lastElementChild.querySelector('.rl-name').focus(); };
+  const rowsOf=()=>[...box.querySelectorAll('.rl-row')];
+  const add=()=>{ box.querySelectorAll('.rl-sug').forEach(x=>x.remove()); box.insertAdjacentHTML('beforeend', retLineRow({ name:'', qty:'1' })); box.lastElementChild.querySelector('.rl-name').focus(); };
   sh.q('[data-rl-add]').onclick=add;
   const showTotal=()=>{ const t=Returns.total(readLines(sh)); sh.q('#rtTotal').innerHTML=t!=null?'סה״כ '+money(t):''; };
   box.addEventListener('input',showTotal); box.addEventListener('click',()=>setTimeout(showTotal)); showTotal();
@@ -2481,10 +2483,14 @@ function wireLines(sh){
     showTotal();
   };
   box.addEventListener('click',e=>{ const b=e.target.closest('[data-rl-rm]'); if(!b) return;
-    if(box.children.length>1) b.parentElement.remove(); else { b.parentElement.querySelector('.rl-name').value=''; b.parentElement.querySelector('.rl-qty').value='1'; } });
+    box.querySelectorAll('.rl-sug').forEach(x=>x.remove());
+    if(rowsOf().length>1) b.parentElement.remove(); else { b.parentElement.querySelector('.rl-name').value=''; b.parentElement.querySelector('.rl-qty').value='1'; } });
   // Entrée dans la quantité de la dernière ligne = nouvelle ligne
   box.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('.rl-qty, .rl-name')){ e.preventDefault();
-    const row=e.target.closest('.rl-row'); if(e.target.matches('.rl-name')) row.querySelector('.rl-qty').focus(); else if(row===box.lastElementChild) add(); else row.nextElementSibling.querySelector('.rl-name').focus(); } });
+    const row=e.target.closest('.rl-row'), sug=row.nextElementSibling&&row.nextElementSibling.matches('.rl-sug')&&row.nextElementSibling.querySelector('[data-sug]');
+    if(e.target.matches('.rl-name')&&sug){ sug.click(); return; }
+    const rs=rowsOf(), i=rs.indexOf(row);
+    if(e.target.matches('.rl-name')) row.querySelector('.rl-qty').focus(); else if(i===rs.length-1) add(); else rs[i+1].querySelector('.rl-name').focus(); } });
 }
 function readLines(sh){ return Returns.formatLines(sh.qa('#rtLines .rl-row').map(r=>({ name:r.querySelector('.rl-name').value, qty:r.querySelector('.rl-qty').value, price:r.querySelector('.rl-price').value }))); }
 // Produits que CE client a achetés (lignes de ses factures Morning), avec le prix de la dernière facture
@@ -2498,22 +2504,37 @@ async function customerProducts(cid){
     const ps=Returns.productsOf(data||[]); _custProducts.set(cid, ps); return ps;
   }catch(e){ return null; }
 }
-async function wireProductPicker(sh){
-  const box=sh.q('#rtPick'), sel=sh.q('#rtCust');
+// Produits proposés pendant la frappe dans « שם המוצר » : ceux des factures du client (avec prix),
+// sinon les noms déjà utilisés dans les חזרות. Un toucher remplit le nom et le prix de la ligne.
+function wireProductPicker(sh){
+  const info=sh.q('#rtPick'), sel=sh.q('#rtCust'), box=sh.q('#rtLines');
+  let ps=[];
+  const fallback=()=>Returns.knownProducts(state.returns).map(name=>({ name, price:null, times:0 }));
   const load=async()=>{
-    const cid=sel.value; box.hidden=!cid; if(!cid) return;
-    box.innerHTML='<p class="tr-muted" style="margin:0">טוען את המוצרים מהחשבוניות…</p>';
-    const ps=await customerProducts(cid); if(sel.value!==cid) return;
-    if(!ps||!ps.length){ box.innerHTML=`<p class="tr-muted" style="margin:0">${ps?'אין עדיין מוצרים מהחשבוניות של הלקוח במורנינג · אפשר לכתוב ידנית':'לא הצלחנו לטעון את המוצרים מהחשבוניות · אפשר לכתוב ידנית'}</p>`; return; }
-    box.innerHTML=`<h4>מוצרים מהחשבוניות של הלקוח <span class="u-badge">${ps.length}</span></h4>
-      ${ps.length>6?'<input id="rpQ" type="search" placeholder="חיפוש מוצר…" aria-label="חיפוש מוצר">':''}
-      <div class="rp-list">${ps.map((p,i)=>`<button type="button" class="rp-item" data-rp="${i}" data-k="${esc((p.name+' '+(p.sku||'')).toLowerCase())}">
-        <div class="u-grow"><b>${esc(p.name)}</b><small>${p.price!=null?money(p.price)+' · ':''}חשבונית ${esc(p.number)} · ${fmtFullDate(p.date)}${p.times>1?' · נקנה '+p.times+' פעמים':''}</small></div>
-        <span class="rp-add">＋</span></button>`).join('')}</div>`;
-    box.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{ sh.addLine(ps[+b.dataset.rp]); b.classList.add('on'); });
-    const q=box.querySelector('#rpQ');
-    if(q) q.oninput=()=>{ const t=q.value.trim().toLowerCase(); box.querySelectorAll('[data-rp]').forEach(b=>b.hidden=!!t&&!b.dataset.k.includes(t)); };
+    const cid=sel.value; ps=fallback(); info.hidden=!cid; if(!cid) return;
+    info.textContent='טוען את המוצרים מהחשבוניות…';
+    const got=await customerProducts(cid); if(sel.value!==cid) return;
+    if(got&&got.length){ ps=got; info.innerHTML=`<b>${got.length}</b> מוצרים מהחשבוניות של הלקוח · התחילו להקליד שם מוצר`; }
+    else info.textContent=got?'אין עדיין מוצרים מהחשבוניות של הלקוח · אפשר לכתוב ידנית':'לא הצלחנו לטעון את המוצרים מהחשבוניות · אפשר לכתוב ידנית';
   };
+  const close=()=>sh.qa('.rl-sug').forEach(x=>x.remove());
+  const show=input=>{
+    close();
+    const hits=Returns.searchProducts(ps, input.value, 8); if(!hits.length) return;
+    const row=input.closest('.rl-row');
+    row.insertAdjacentHTML('afterend', `<div class="rl-sug" role="listbox">${hits.map((p,i)=>`<button type="button" class="rp-item" role="option" data-sug="${i}">
+      <div class="u-grow"><b>${esc(p.name)}</b>${p.date?`<small>${p.price!=null?money(p.price)+' · ':''}חשבונית ${esc(p.number)} · ${fmtFullDate(p.date)}${p.times>1?' · נקנה '+p.times+' פעמים':''}</small>`:''}</div></button>`).join('')}</div>`);
+    row.nextElementSibling.querySelectorAll('[data-sug]').forEach(b=>{
+      b.onpointerdown=e=>e.preventDefault();          // garde le clavier ouvert jusqu'au choix
+      b.onclick=()=>{ const p=hits[+b.dataset.sug];
+        input.value=p.name; if(p.price!=null) row.querySelector('.rl-price').value=String(p.price);
+        if(!+row.querySelector('.rl-qty').value) row.querySelector('.rl-qty').value='1';
+        close(); box.dispatchEvent(new Event('input')); row.querySelector('.rl-qty').focus(); row.querySelector('.rl-qty').select(); };
+    });
+  };
+  box.addEventListener('input',e=>{ if(e.target.matches('.rl-name')) show(e.target); });
+  box.addEventListener('focusin',e=>{ if(e.target.matches('.rl-name')&&e.target.value.trim()) show(e.target); else if(!e.target.closest('.rl-sug')) close(); });
+  box.addEventListener('focusout',()=>setTimeout(()=>{ if(!box.contains(document.activeElement)||!document.activeElement.matches('.rl-name')) close(); },150));
   sel.addEventListener('change',load); load();
 }
 
