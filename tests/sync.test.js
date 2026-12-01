@@ -45,6 +45,8 @@ function fakeWorld() {
     async setPdf(id, path) { this.docs.get(id).pdf_path = path; },
     async creditsWithoutLinks(limit) { return [...this.docs.values()].filter(d => d.type === 330 && d.linked_ids == null).slice(0, limit); },
     async setLinks(id, ids) { this.docs.get(id).linked_ids = ids; },
+    async invoicesWithoutLines(limit) { return [...this.docs.values()].filter(d => [305, 320].includes(d.type) && d.lines == null).slice(0, limit); },
+    async setLines(id, lines) { this.docs.get(id).lines = lines; },
     async uploadPdf(path, buf) { this.files.set(path, buf); },
     async removePdfs(paths) { for (const p of paths) this.files.delete(p); },
     async setState(s) { Object.assign(this.state, s); },
@@ -307,4 +309,32 @@ test('signature des alertes Morning (HMAC-SHA256 du corps brut)', () => {
   assert.equal(verifySignature(body, good, 'autre'), false);
   assert.equal(verifySignature(body, undefined, 's3cret'), false);
   assert.equal(verifySignature(body, 'abc', 's3cret'), false);
+});
+
+// Lignes de produits des factures (01/12) : pour proposer dans les retours ce que le client a acheté et à quel prix
+test('lignes de produits : prises dans la recherche Morning, sinon en ouvrant la facture ; une seule fois', async () => {
+  const { morning, store, sync } = fakeWorld();
+  morning.docs['m-deal'][0].income = [{ description: ' חלב  3% ', quantity: 2, price: 6.5, catalogNum: 'A1' }, { description: '', quantity: 1, price: 1 }];
+  const full = { id: 'p1', type: 320, income: [{ description: 'גבינה', quantity: '1', price: '30' }] };
+  morning.getDoc = async id => { morning.calls.push('getDoc:' + id); return id === 'p1' ? full : null; };
+  const r = await sync.syncAll();
+  assert.equal(r.lines, 2);
+  assert.deepEqual(store.docs.get('d1').lines, [{ name: 'חלב 3%', qty: 2, price: 6.5, sku: 'A1' }]);
+  assert.deepEqual(store.docs.get('p1').lines, [{ name: 'גבינה', qty: 1, price: 30, sku: null }]);
+  assert.equal(store.docs.get('d2').lines, undefined, 'un reçu n\'a pas de lignes de produits');
+  assert.ok(!morning.calls.includes('getDoc:d1'), 'déjà dans la recherche : pas de demande en plus');
+  morning.calls.length = 0;
+  await sync.syncAll();
+  assert.ok(!morning.calls.some(c => c.startsWith('getDoc:')), 'déjà rempli : jamais redemandé');
+});
+
+test('lignes de produits : Morning ou la base en panne → la synchro des factures continue', async () => {
+  const { morning, store, sync } = fakeWorld();
+  morning.getDoc = async () => { throw new Error('Morning 500'); };
+  let r = await sync.syncAll();
+  assert.equal(r.lines, 0); assert.equal(r.documents, 3); assert.equal(store.state.last_error, null);
+  assert.equal(store.docs.get('d1').lines, undefined, 'redemandé au prochain passage');
+  store.invoicesWithoutLines = async () => { throw new Error('400 column lines does not exist'); };
+  r = await sync.syncAll();
+  assert.equal(r.lines, 0); assert.ok(store.files.has('c-deal/d1.pdf'));
 });

@@ -98,3 +98,31 @@ test('nom de fichier sûr pour le stockage : lettres/chiffres, extension gardée
   assert.equal(R.safeExt('sans extension'), 'bin');
   assert.equal(R.safeExt('x.<script>'), 'bin');
 });
+
+test('lignes de produits : écrire puis relire, quantité facultative, anciens textes libres', () => {
+  const txt = R.formatLines([{ name: ' חלב  3% ', qty: '2' }, { name: 'גבינה', qty: '1,5' }, { name: 'יוגורט', qty: '' }, { name: '', qty: '4' }]);
+  assert.equal(txt, '2 × חלב 3%\n1.5 × גבינה\nיוגורט');
+  assert.deepEqual(R.parseLines(txt), [{ name: 'חלב 3%', qty: '2', price: '' }, { name: 'גבינה', qty: '1.5', price: '' }, { name: 'יוגורט', qty: '', price: '' }]);
+  assert.deepEqual(R.parseLines('2 קרטונים, תוקף 28/11'), [{ name: '2 קרטונים, תוקף 28/11', qty: '', price: '' }]);
+  assert.equal(R.formatLines([{ name: 'x', qty: '0' }]), 'x');
+  assert.deepEqual(R.knownProducts([{ items: '2 × חלב\n1 × גבינה' }, { items: '3 × חלב' }]), ['חלב', 'גבינה']);
+});
+
+test('lignes avec prix : écrire, relire, total', () => {
+  const txt = R.formatLines([{ name: 'חלב', qty: '2', price: '6,50' }, { name: 'גבינה', qty: '', price: '30' }, { name: 'שקית', qty: '3', price: '' }]);
+  assert.equal(txt, '2 × חלב · ₪6.5\n1 × גבינה · ₪30\n3 × שקית');
+  assert.deepEqual(R.parseLines(txt)[0], { name: 'חלב', qty: '2', price: '6.5' });
+  assert.equal(R.total(txt), 43);
+  assert.equal(R.total('3 × שקית'), null);
+});
+
+test('produits du client d\'après ses factures : prix le plus récent, factures annulées ignorées', () => {
+  const docs = [
+    { doc_date: '2026-10-01', number: '10', status: 1, lines: [{ name: 'חלב 3%', qty: 4, price: 6, sku: 'A1' }, { name: 'לחם', qty: 2, price: 9 }] },
+    { doc_date: '2026-11-15', number: '22', status: 0, lines: [{ name: 'חלב 3% 1 ליטר', qty: 2, price: 6.5, sku: 'A1' }] },
+    { doc_date: '2026-11-20', number: '23', status: 4, lines: [{ name: 'עוגה', qty: 1, price: 50 }] },
+    { doc_date: '2026-11-21', number: '24', status: 0, lines: null },
+  ];
+  const ps = R.productsOf(docs);
+  assert.deepEqual(ps.map(p => [p.name, p.price, p.date, p.times, p.qty]), [['חלב 3% 1 ליטר', 6.5, '2026-11-15', 2, 6], ['לחם', 9, '2026-10-01', 1, 2]]);
+});

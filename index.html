@@ -188,6 +188,24 @@
   .u-card .ret-card{border-color:#e6ece8;background:#fbfcfb}
   .ret-card h3{margin:0;font-size:17px}
   .ret-items{margin:8px 0 4px;white-space:pre-line;font-size:16px;color:#16302f}
+  .ret-lines{list-style:none;margin:8px 0 6px;padding:0;font-size:16px;color:#16302f}
+  .ret-lines li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px dashed #e3eae5} .ret-lines li:last-child{border:0}
+  .ret-lines li span{flex:1} .ret-lines i{font-style:normal;color:#3d5a50;white-space:nowrap}
+  .ret-total{font-weight:800;color:#0d4d4d;margin:0 0 6px}
+  .ret-lines b{flex:0 0 auto;min-width:34px;text-align:center;background:#e6efee;color:#0d4d4d;border-radius:8px;padding:1px 7px;font-size:15px}
+  .rl-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .tr-sheet .rl-row input.rl-name{flex:1 1 auto;min-width:0}
+  .tr-sheet .rl-row input.rl-qty{flex:0 0 60px;width:60px;text-align:center;padding:12px 4px}
+  .tr-sheet .rl-row input.rl-price{flex:0 0 78px;width:78px;text-align:center;padding:12px 4px}
+  .rl-total{text-align:left;font-weight:800;margin:2px 0 10px;color:#0d4d4d}
+  .rp-box{margin-top:16px;border:1px solid #dbe6e1;border-radius:14px;padding:12px;background:#f6f9f8}
+  .rp-box h4{margin:0 0 8px;font-size:15px} .rp-list{max-height:260px;overflow:auto;margin-top:8px}
+  .rp-item{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;border:0;border-bottom:1px solid #e3eae5;background:none;padding:8px 2px;text-align:right;font:15px Assistant,sans-serif;color:#173f3b;cursor:pointer}
+  .rp-item:last-child{border:0} .rp-item .u-grow{min-width:0} .rp-item small{display:block;color:#5d6f6c;font-size:13px}
+  .rp-item .rp-add{flex:0 0 auto;font-weight:800;color:#0d4d4d;background:#e6efee;border-radius:9px;padding:4px 10px}
+  .rp-item.on .rp-add{background:#0d4d4d;color:#fff}
+  .rl-rm{flex:0 0 40px;width:40px;height:44px;border:1px solid #ecd9d4;border-radius:10px;background:#fdf7f5;color:#b4462f;font:700 18px Assistant,sans-serif;cursor:pointer;padding:0}
+  .rl-head{display:flex;gap:8px;font-size:13px;color:#5d6f6c;margin:0 0 4px} .rl-head span:first-child{flex:1} .rl-head span:nth-child(2){flex:0 0 60px;text-align:center} .rl-head span:nth-child(3){flex:0 0 78px;text-align:center} .rl-head span:last-child{flex:0 0 40px}
   .ret-done{margin-top:10px;padding:10px 12px;border-radius:12px;background:#edf3e8;color:#1f4d3a;font-size:15px}
   .ret-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
   .ret-seen{margin-top:8px;font-weight:800;color:#1f6b52}
@@ -2363,7 +2381,7 @@ function retCard(r, compact){
   // administrateur : peut aussi supprimer un retour traité ou fermé (la base le revérifie : is_admin)
   if(st!=='open' && state.isAdmin) acts+=`<button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
   return `<article class="ret-card">${head}
-    <p class="ret-items">${esc(r.items)}</p>
+    ${retLinesHtml(r.items)}
     <div class="u-muted">סיבה: ${esc(Returns.reasonLabel(r.reason))}${r.note?' · '+esc(r.note):''}${r.photoPath?` · <button class="u-link" data-ret-file="${r.id}" data-kind="photo" style="padding:0">📷 תמונה</button>`:''}</div>
     ${done}${acts?`<div class="ret-acts">${acts}</div>`:''}</article>`;
 }
@@ -2393,7 +2411,7 @@ function homeReturnsHtml(){
   if(!list.length) return '';
   const rows=list.slice(0,3).map(r=>{ const c=state.stores.find(s=>s.id===r.customerId), ack=Returns.canAck(r,who);
     return `<div class="u-sug"><span class="u-sym" aria-hidden="true">⇄</span>
-      <div class="u-grow"><h3>${esc(c?c.name:'לקוח')}</h3><div class="u-muted">${ack?'טופלה · לאשר שראית':'לטפל · '+esc(r.items.slice(0,70))}</div></div>
+      <div class="u-grow"><h3>${esc(c?c.name:'לקוח')}</h3><div class="u-muted">${ack?'טופלה · לאשר שראית':'לטפל · '+esc(retSummary(r.items))}</div></div>
       <button class="u-btn" data-nav="deliveries">${ack?'ראיתי':'טיפול'}</button></div>`; }).join('');
   return `<div class="u-sechead"><h2>חזרות שמחכות לך <span class="u-badge">${list.length}</span></h2><button class="u-link" data-nav="deliveries">כל החזרות</button></div>
     <div class="u-card pad0">${rows}</div>`;
@@ -2403,7 +2421,7 @@ function clientReturnsHtml(s){
   const f=Returns.forCustomer(state.returns, s.id);
   return `<div class="u-card"><div class="u-row"><h2 style="margin:0">חזרות${f.active.length?' · '+f.active.length:''}</h2><button class="u-link" data-ret-new="${s.id}">＋ חזרה חדשה</button></div>
     ${f.active.length?f.active.map(r=>retCard(r,true)).join(''):'<p class="u-muted" style="margin:8px 0 0">אין חזרות פתוחות</p>'}
-    ${f.closed.length?`<p class="tr-muted" style="margin:14px 0 4px">נסגרו לאחרונה</p>${f.closed.map(r=>`<div class="u-muted" style="padding:3px 0">${retDate(r.createdAt)} · ${esc(r.items.slice(0,70))}</div>`).join('')}
+    ${f.closed.length?`<p class="tr-muted" style="margin:14px 0 4px">נסגרו לאחרונה</p>${f.closed.map(r=>`<div class="u-muted" style="padding:3px 0">${retDate(r.createdAt)} · ${esc(retSummary(r.items))}</div>`).join('')}
       ${f.closedTotal>f.closed.length?`<button class="u-link" data-nav="deliveries">כל החזרות</button>`:''}`:''}
   </div>`;
 }
@@ -2424,20 +2442,96 @@ async function retUpload(id, kind, file){
 async function retRemoveFiles(paths){ const p=(paths||[]).filter(Boolean); if(p.length){ try{ await sb.storage.from(RET_BUCKET).remove(p); }catch(e){} } }
 async function retRefresh(msg){ await loadReturns(); render(); if(msg) flash(msg); }
 
+// Lignes de produits : affichage (quantité + nom) et résumé court
+function retLinesHtml(items){
+  const ls=Returns.parseLines(items); if(!ls.length) return '';
+  const tot=Returns.total(items);
+  return `<ul class="ret-lines">${ls.map(l=>`<li>${l.qty?`<b>${esc(l.qty)}</b>`:''}<span>${esc(l.name)}</span>${l.price?`<i>${money(+l.price)}</i>`:''}</li>`).join('')}</ul>`
+    +(tot!=null&&ls.length>1?`<div class="ret-total">סה״כ ${money(tot)}</div>`:'');
+}
+function retSummary(items){ const t=Returns.parseLines(items).map(l=>(l.qty?l.qty+' ':'')+l.name).join(' · '); return t.length>70?t.slice(0,69)+'…':t; }
+// Éditeur : une ligne = produit + quantité ; « ＋ הוספת מוצר » ; suggestions = produits déjà notés
+function retLinesEditor(items){
+  const ls=Returns.parseLines(items); if(!ls.length) ls.push({ name:'', qty:'1' });
+  return `<label>מוצרים שחוזרים</label><div class="rl-head" aria-hidden="true"><span>מוצר</span><span>כמות</span><span>מחיר ₪</span><span></span></div>
+    <div id="rtLines">${ls.map(retLineRow).join('')}</div><div class="rl-total" id="rtTotal"></div>
+    <button type="button" class="tr-btn tr-full" data-rl-add>＋ הוספת מוצר</button>
+    <div class="rp-box" id="rtPick" hidden></div>
+    <datalist id="rtProducts">${Returns.knownProducts(state.returns).slice(0,200).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+function retLineRow(l){
+  return `<div class="rl-row"><input class="rl-name" list="rtProducts" maxlength="200" placeholder="שם המוצר" aria-label="מוצר" value="${esc(l.name)}">
+    <input class="rl-qty" type="number" inputmode="decimal" min="0" step="any" aria-label="כמות" value="${esc(l.qty)}">
+    <input class="rl-price" type="number" inputmode="decimal" min="0" step="any" aria-label="מחיר ליחידה" placeholder="—" value="${esc(l.price||'')}">
+    <button type="button" class="rl-rm" data-rl-rm aria-label="הסרת השורה">×</button></div>`;
+}
+function wireLines(sh){
+  const box=sh.q('#rtLines');
+  const add=()=>{ box.insertAdjacentHTML('beforeend', retLineRow({ name:'', qty:'1' })); box.lastElementChild.querySelector('.rl-name').focus(); };
+  sh.q('[data-rl-add]').onclick=add;
+  const showTotal=()=>{ const t=Returns.total(readLines(sh)); sh.q('#rtTotal').innerHTML=t!=null?'סה״כ '+money(t):''; };
+  box.addEventListener('input',showTotal); box.addEventListener('click',()=>setTimeout(showTotal)); showTotal();
+  sh.addLine=(l)=>{   // depuis la liste des produits du client : remplit la première ligne vide, sinon ajoute
+    const rows=[...box.querySelectorAll('.rl-row')], same=rows.find(r=>r.querySelector('.rl-name').value.trim()===l.name);
+    if(same){ const q=same.querySelector('.rl-qty'); q.value=String((+q.value||0)+1); showTotal(); return; }
+    let row=rows.find(r=>!r.querySelector('.rl-name').value.trim());
+    if(!row){ box.insertAdjacentHTML('beforeend', retLineRow({ name:'', qty:'1' })); row=box.lastElementChild; }
+    row.querySelector('.rl-name').value=l.name; row.querySelector('.rl-price').value=l.price==null?'':String(l.price);
+    if(!+row.querySelector('.rl-qty').value) row.querySelector('.rl-qty').value='1';
+    showTotal();
+  };
+  box.addEventListener('click',e=>{ const b=e.target.closest('[data-rl-rm]'); if(!b) return;
+    if(box.children.length>1) b.parentElement.remove(); else { b.parentElement.querySelector('.rl-name').value=''; b.parentElement.querySelector('.rl-qty').value='1'; } });
+  // Entrée dans la quantité de la dernière ligne = nouvelle ligne
+  box.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('.rl-qty, .rl-name')){ e.preventDefault();
+    const row=e.target.closest('.rl-row'); if(e.target.matches('.rl-name')) row.querySelector('.rl-qty').focus(); else if(row===box.lastElementChild) add(); else row.nextElementSibling.querySelector('.rl-name').focus(); } });
+}
+function readLines(sh){ return Returns.formatLines(sh.qa('#rtLines .rl-row').map(r=>({ name:r.querySelector('.rl-name').value, qty:r.querySelector('.rl-qty').value, price:r.querySelector('.rl-price').value }))); }
+// Produits que CE client a achetés (lignes de ses factures Morning), avec le prix de la dernière facture
+const _custProducts=new Map();
+async function customerProducts(cid){
+  if(_custProducts.has(cid)) return _custProducts.get(cid);
+  try{
+    const { data, error }=await sb.from('morning_documents').select('doc_date,number,status,lines')
+      .eq('customer_id',cid).in('type',[305,320]).not('lines','is',null).order('doc_date',{ascending:false}).limit(500);
+    if(error) return null;
+    const ps=Returns.productsOf(data||[]); _custProducts.set(cid, ps); return ps;
+  }catch(e){ return null; }
+}
+async function wireProductPicker(sh){
+  const box=sh.q('#rtPick'), sel=sh.q('#rtCust');
+  const load=async()=>{
+    const cid=sel.value; box.hidden=!cid; if(!cid) return;
+    box.innerHTML='<p class="tr-muted" style="margin:0">טוען את המוצרים מהחשבוניות…</p>';
+    const ps=await customerProducts(cid); if(sel.value!==cid) return;
+    if(!ps||!ps.length){ box.innerHTML=`<p class="tr-muted" style="margin:0">${ps?'אין עדיין מוצרים מהחשבוניות של הלקוח במורנינג · אפשר לכתוב ידנית':'לא הצלחנו לטעון את המוצרים מהחשבוניות · אפשר לכתוב ידנית'}</p>`; return; }
+    box.innerHTML=`<h4>מוצרים מהחשבוניות של הלקוח <span class="u-badge">${ps.length}</span></h4>
+      ${ps.length>6?'<input id="rpQ" type="search" placeholder="חיפוש מוצר…" aria-label="חיפוש מוצר">':''}
+      <div class="rp-list">${ps.map((p,i)=>`<button type="button" class="rp-item" data-rp="${i}" data-k="${esc((p.name+' '+(p.sku||'')).toLowerCase())}">
+        <div class="u-grow"><b>${esc(p.name)}</b><small>${p.price!=null?money(p.price)+' · ':''}חשבונית ${esc(p.number)} · ${fmtFullDate(p.date)}${p.times>1?' · נקנה '+p.times+' פעמים':''}</small></div>
+        <span class="rp-add">＋</span></button>`).join('')}</div>`;
+    box.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{ sh.addLine(ps[+b.dataset.rp]); b.classList.add('on'); });
+    const q=box.querySelector('#rpQ');
+    if(q) q.oninput=()=>{ const t=q.value.trim().toLowerCase(); box.querySelectorAll('[data-rp]').forEach(b=>b.hidden=!!t&&!b.dataset.k.includes(t)); };
+  };
+  sel.addEventListener('change',load); load();
+}
+
 function newReturnSheet(presetCid){
   const sh=trSheet('חזרה חדשה', `<label for="rtCust">לקוח</label>
     <select id="rtCust"><option value="">בחירת לקוח…</option>${retCustomerOptions(presetCid||'')}</select>
-    <label for="rtItems">מה חוזר?</label><textarea id="rtItems" maxlength="1000" placeholder="למשל: 2 קרטונים, תוקף 28/11"></textarea>
+    ${retLinesEditor('')}
     <label>סיבה</label><div class="tr-chips">${retReasonChips('')}</div>
     <label for="rtNote">הערה · לא חובה</label><input id="rtNote" maxlength="1000">
     <label for="rtPhoto">תמונה · לא חובה</label><input id="rtPhoto" type="file" accept="image/*">
     <button class="tr-btn primary tr-full" style="margin-top:20px" data-ok>שמירת החזרה</button>`);
-  wireReasonChips(sh);
-  setTimeout(()=>sh.q(presetCid?'#rtItems':'#rtCust').focus(),60);
+  wireReasonChips(sh); wireLines(sh); wireProductPicker(sh);
+  setTimeout(()=>sh.q(presetCid?'#rtLines .rl-name':'#rtCust').focus(),60);
   sh.q('[data-ok]').onclick=async()=>{
-    const cid=sh.q('#rtCust').value, items=sh.q('#rtItems').value.trim(), photo=sh.q('#rtPhoto').files[0];
+    const cid=sh.q('#rtCust').value, items=readLines(sh), photo=sh.q('#rtPhoto').files[0];
     if(!cid){ flash('יש לבחור לקוח'); return; }
-    if(!items){ flash('יש לכתוב מה חוזר'); return; }
+    if(!items){ flash('יש להוסיף לפחות מוצר אחד'); return; }
+    if(items.length>1000){ flash('יותר מדי שורות · אפשר לפצל לשתי חזרות'); return; }
     const btn=sh.q('[data-ok]'); btn.disabled=true; btn.textContent='שומר…';
     const r=await dbWrite(sb.from('customer_returns').insert({ customer_id:cid, items, reason:pickedReason(sh), note:sh.q('#rtNote').value.trim()||null }));
     if(!r.ok){ console.error(r.error); flash('החזרה לא נשמרה · אפשר לנסות שוב'); btn.disabled=false; btn.textContent='שמירת החזרה'; return; }
@@ -2453,13 +2547,14 @@ function newReturnSheet(presetCid){
 function editReturnSheet(id){
   const r=state.returns.find(x=>x.id===id); if(!r) return;
   const sh=trSheet('עריכת החזרה', `<label for="rtCust">לקוח</label><select id="rtCust">${retCustomerOptions(r.customerId)}</select>
-    <label for="rtItems">מה חוזר?</label><textarea id="rtItems" maxlength="1000">${esc(r.items)}</textarea>
+    ${retLinesEditor(r.items)}
     <label>סיבה</label><div class="tr-chips">${retReasonChips(r.reason)}</div>
     <label for="rtNote">הערה · לא חובה</label><input id="rtNote" maxlength="1000" value="${esc(r.note)}">
     <button class="tr-btn primary tr-full" style="margin-top:20px" data-ok>שמירה</button>`);
-  wireReasonChips(sh);
+  wireReasonChips(sh); wireLines(sh); wireProductPicker(sh);
   sh.q('[data-ok]').onclick=async()=>{
-    const items=sh.q('#rtItems').value.trim(); if(!items){ flash('יש לכתוב מה חוזר'); return; }
+    const items=readLines(sh); if(!items){ flash('יש להוסיף לפחות מוצר אחד'); return; }
+    if(items.length>1000){ flash('יותר מדי שורות · אפשר לפצל לשתי חזרות'); return; }
     sh.q('[data-ok]').disabled=true;
     const u=await dbWrite(sb.from('customer_returns').update({ customer_id:sh.q('#rtCust').value, items, reason:pickedReason(sh), note:sh.q('#rtNote').value.trim()||null }).eq('id',id).is('handled_at',null));
     sh.close();
@@ -2470,7 +2565,7 @@ function editReturnSheet(id){
 function handleReturnSheet(id){
   const r=state.returns.find(x=>x.id===id); if(!r) return;
   const c=state.stores.find(s=>s.id===r.customerId), mine=!state.isAdmin;   // le commercial qui règle lui-même : fermé tout de suite (base)
-  const sh=trSheet('סימון „טופל”', `<p class="tr-muted" style="margin:8px 0 0"><b>${esc(c?c.name:'')}</b> · ${esc(r.items)}</p>
+  const sh=trSheet('סימון „טופל”', `<p class="tr-muted" style="margin:8px 0 0"><b>${esc(c?c.name:'')}</b></p>${retLinesHtml(r.items)}
     <label for="rhNote">מה נעשה? · לא חובה</label><textarea id="rhNote" maxlength="1000" placeholder="למשל: זיכוי 1234 הופק"></textarea>
     <label for="rhFile">קובץ ההחזר ללקוח · לא חובה</label><input id="rhFile" type="file" accept="application/pdf,image/*">
     <p class="tr-muted" style="margin:12px 0 0">${mine?'טיפלת בחזרה בעצמך: היא תיסגר מיד.':'הסוכן יראה שטיפלת, יוכל לפתוח את הקובץ ולשלוח אותו ללקוח, ויאשר שראה.'}</p>
