@@ -220,6 +220,14 @@
   .zone{border-radius:24px;padding:18px 18px 6px;margin:18px 0}
   .zone.vis{background:#f2f7f6;border:1px solid #d5e5e2}
   .zone.dl{background:#fcf6ea;border:1px solid #efdcb8}
+  .dl-flow{max-width:760px}
+  .dl-flow>.tr-card,.dl-flow>section{margin-bottom:14px}
+  .dl-step{display:flex;align-items:center;gap:10px;font-size:19px;margin:22px 0 10px;color:#0d4d4d}
+  .dl-step span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#0d4d4d;color:#fff;font-size:15px}
+  .dl-depline{background:#f4f7f6;border-radius:12px;padding:10px 12px;margin:8px 0 12px}
+  .dl-more-box{margin-top:22px;border:1px solid #dde5e4;border-radius:16px;background:#fff;padding:12px 14px}
+  .dl-more-box summary{cursor:pointer;font-weight:700;color:#0d4d4d;min-height:32px}
+  .dl-more-box[open] summary{margin-bottom:12px}
   .dl-pay{background:#fff7e6;border:1px solid #efdcb8;border-radius:12px;padding:10px 12px;margin:8px 0;color:#5b4210}
   .zone-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .zone-tag{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font:800 17px Assistant,sans-serif;color:#fff}
@@ -2869,9 +2877,8 @@ function screenDeliveryTrip(t){
     : parseLL(gps) ? `<div class="dl-geo ok">${dlIc('check')}המיקום נקבע מהרשימה</div>`
     : `<div class="dl-geo">המיקום לא נבחר מהרשימה · מקלידים ובוחרים כתובת כדי לקבוע אותו</div>`;
   const depart=`<section class="tr-card dl-depart"><h3>יציאה וסיום</h3>
+    <div class="dl-depline">🏠 יציאה מ<b>${esc(DEPOT.addr)}</b></div>
     <div class="dl-depgrid">
-      <div><label>כתובת יציאה</label><div class="u-field" style="background:#f4f7f6">🏠 ${esc(DEPOT.addr)}</div>
-        <div class="tr-muted" style="font-size:13px;margin-top:4px">נקודת היציאה הקבועה של כל המשלוחים</div></div>
       <div><label for="dlTime">שעת יציאה מתוכננת</label><input id="dlTime" class="u-field" type="time" value="${esc(t.startTime||'')}"></div>
       <div><label for="dlEnd">נקודת סיום</label><input id="dlEnd" class="u-field" value="${esc(t.endAddr||'')}" placeholder="ריק = חזרה לנקודת היציאה" autocomplete="off">
         <div id="dlEndHits" class="tr-hits"></div>${t.endAddr?geoLine(t.endAddr,t.endGps,''):'<div class="dl-geo">חזרה לנקודת היציאה</div>'}</div>
@@ -2931,9 +2938,9 @@ function screenDeliveryTrip(t){
     ${t.driverId?`<div class="dl-headchips"><span class="dl-chip ${pub?'ok':'draft'}">${dlIc('user')}${esc(d?d.name:'נהג')} · ${pub?(dr.v?'גרסה '+dr.v.version+(dr.dirty?' · יש טיוטה':''):'נשלח לנהג'):'טיוטה'}</span>${linkChip}</div>`:''}
     ${metrics}
     ${pubBar}
-    <div class="u-dash">
-      <div>${t.driverId ? card+(freshUrl?linkCard(t):'')+dlPosCardHtml(t) : deliveryAssignCard(t)}
-        ${depart}
+    <div class="dl-flow">
+      ${checks.length?checkCard:''}
+      <h2 class="dl-step"><span>1</span>העצירות</h2>
         <section class="tr-card dl-order">
           <div class="tr-row"><h3>סדר העצירות (${ordered.length})</h3><span class="dl-headact"><button class="tr-btn ghost" data-dl-suggest="${t.id}" ${pending.length>1?'':'disabled'}>הצעת סדר</button><button class="tr-btn ghost" data-t-add>＋ הוסף עצירה</button></span></div>
           <p class="tr-muted dl-small">גוררים עצירה מהידית שבצד ומשחררים במקום החדש. עצירה שטופלה לא זזה, ועצירה נעולה שומרת על המקום שלה.</p>
@@ -2941,13 +2948,14 @@ function screenDeliveryTrip(t){
           ${ordered.length?`<div id="dlList">${list}</div>`:`<p class="tr-muted">אין עצירות עדיין.</p>`}
           ${rmBlock}${cxBlock}
         </section>
-      </div>
-      <div>
-        ${checkCard}
+      <h2 class="dl-step"><span>2</span>נהג, יציאה ושליחה</h2>
+      ${t.driverId ? card+(freshUrl?linkCard(t):'')+dlPosCardHtml(t) : deliveryAssignCard(t)}
+      ${depart}
+      <details class="dl-more-box"><summary>עוד · הכנת תעודות, היסטוריה, מחיקה</summary>
         ${loadCard}
         <button class="tr-btn ghost tr-full" data-dl-history="${t.id}">היסטוריית המסלול</button>
         <button class="tr-del" data-trip-del="${t.id}">מחיקת מסלול המשלוחים</button>
-      </div>
+      </details>
     </div>
   </div>`;
 }
