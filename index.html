@@ -4760,13 +4760,12 @@ window.matchMedia('(min-width:900px)').addEventListener('change',render);
   const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
   function enh(inp){
     if(inp.dataset.dmy) return; inp.dataset.dmy='1';
-    const cs=getComputedStyle(inp), w=document.createElement('span'), o=document.createElement('span');
+    // valeurs lues AVANT de rendre le texte du champ transparent (getComputedStyle est « vivant »)
+    const cs=getComputedStyle(inp), rtl=cs.direction==='rtl', pr=cs.paddingRight, pl=cs.paddingLeft, fs=cs.fontSize, col=cs.color;
+    const w=document.createElement('span'), o=document.createElement('span');
     w.className='dmy-wrap'; o.className='dmy-txt'; o.setAttribute('aria-hidden','true');
     inp.parentNode.insertBefore(w,inp); w.appendChild(inp); w.appendChild(o); inp.classList.add('dmy');
-    const rtl=cs.direction==='rtl';
-    Object.assign(o.style, rtl?{ right:cs.paddingRight, left:'40px', justifyContent:'flex-start', direction:'ltr' }:{ left:cs.paddingLeft, right:'40px', justifyContent:'flex-start', direction:'ltr' });
-    if(rtl) o.style.justifyContent='flex-end';
-    o.style.fontSize=cs.fontSize; o.style.color=cs.color;
+    Object.assign(o.style, rtl?{ right:pr, left:'40px', justifyContent:'flex-end' }:{ left:pl, right:'40px', justifyContent:'flex-start' }, { direction:'ltr', fontSize:fs, color:col });
     const up=()=>{ const v=desc.get.call(inp); o.textContent=fmt(v)||'יום / חודש / שנה'; o.classList.toggle('empty',!v); };
     Object.defineProperty(inp,'value',{ configurable:true, get(){ return desc.get.call(this); }, set(v){ desc.set.call(this,v); up(); } });
     inp.addEventListener('input',up); inp.addEventListener('change',up);
