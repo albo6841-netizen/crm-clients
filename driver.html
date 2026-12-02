@@ -133,7 +133,9 @@
   .seg{display:grid;grid-template-columns:1fr 1fr;background:#e1e9e8;border-radius:14px;padding:4px;margin:22px 0 12px}
   .seg button{min-height:44px;border:0;border-radius:11px;background:none;font-weight:700;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
   .seg button.on{background:#fff;color:var(--g);box-shadow:0 1px 3px #0d4d4d1f}
-  #tripMap{height:min(62vh,460px);border-radius:18px;border:1px solid var(--line);overflow:hidden;background:#f3f5f2}
+  /* isolation : les calques Leaflet (z-index 400 à 1000) restent DANS la carte et ne passent plus
+     devant la fenêtre « נמסר » ni devant les autres panneaux (bug vu le 02/12/2026) */
+  #tripMap{height:min(62vh,460px);border-radius:18px;border:1px solid var(--line);overflow:hidden;background:#f3f5f2;position:relative;z-index:0;isolation:isolate}
   .soft-tiles .leaflet-tile-pane{filter:saturate(.25) brightness(1.08) contrast(.88)}
   .leaflet-container{font-family:Assistant,sans-serif}
   .leaflet-control-attribution{font-size:11px}
@@ -232,6 +234,17 @@
   .geopill{display:flex;gap:8px;align-items:center;background:#e8f3ec;color:#1f5a35;border:1px solid #bcd8c4;border-radius:12px;padding:8px 10px;margin-bottom:12px;font-weight:700}
   .geopill .btn{min-height:40px;padding:6px 12px;color:var(--red);border-color:var(--red-line)}
   .linkdead{background:var(--red-bg);color:var(--red);border-bottom:1px solid var(--red-line);padding:12px 16px;font-weight:800;display:flex;gap:8px;align-items:flex-start;justify-content:center;text-align:center}
+  /* ---- refonte 12/2026 : mêmes couleurs que le bureau, statuts mieux distingués ---- */
+  :root{ --warn:#8a5a12; --warn-bg:#fbf3e2; --warn-line:#efdcb3; --ok:#1f6b52; --ok-bg:#e7f3ec; --ok-line:#c7e2d2 }
+  .chip.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .chip.st-partial{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}   /* livraison partielle : ambre, pas rouge */
+  .card{border-color:var(--line)}
+  .btn{transition:background .15s,border-color .15s}
+  .btn.primary{box-shadow:0 1px 2px #0d4d4d40}
+  .btns.quick .btn.big{font-size:20px}
+  .seg button.on{box-shadow:0 1px 3px #0d4d4d26}
+  .sheet{box-shadow:0 -10px 40px #0b2b2a33}
+  .field:focus{outline:0;box-shadow:0 0 0 3px #0d4d4d24}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -317,7 +330,7 @@ const ICONS = {
   sign: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-const chip = st => { const s = DL.statusInfo(st); return `<span class="chip ${s.tone}">${ic(s.icon)}${esc(s.label)}</span>`; };
+const chip = st => { const s = DL.statusInfo(st); return `<span class="chip ${s.tone} st-${esc(st || 'pending')}">${ic(s.icon)}${esc(s.label)}</span>`; };   // st-partial = ambre, absent/impossible = rouge
 
 /* ---------- état ---------- */
 const S = {

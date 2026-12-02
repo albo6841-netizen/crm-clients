@@ -529,6 +529,143 @@
     .u-crow .u-badge{font-size:var(--fs-min)} .u-cmeta{font-size:var(--fs-small)}
     .u-muted,.tr-muted{font-size:max(var(--fs-small),1em)}
   }
+  /* =====================================================================
+     Refonte visuelle (12/2026) — système commun à toutes les pages.
+     Même identité : vert pétrole #0d4d4d, fond gris clair, cartes blanches.
+     Couche de styles seulement : aucune logique, aucun calcul n'est touché.
+     ===================================================================== */
+  :root{
+    --c-primary:#0d4d4d; --c-primary-2:#12706b; --c-primary-soft:#e6efee; --c-side:#0c3e3b;
+    --c-bg:#eef1f1; --c-card:#fff; --c-line:#e0e8e6; --c-line-2:#edf2f1;
+    --c-text:#16302f; --c-text-2:#4f6664; --c-text-3:#6f8482;
+    --c-ok:#1f6b52; --c-ok-bg:#e7f3ec; --c-ok-line:#c7e2d2;
+    --c-warn:#8a5a12; --c-warn-bg:#fbf3e2; --c-warn-line:#efdcb3;
+    --c-err:#b4462f; --c-err-bg:#fbefec; --c-err-line:#efd3cc;
+    --sh-1:0 1px 2px rgba(13,77,77,.05),0 2px 10px rgba(13,77,77,.04);
+    --sh-2:0 2px 4px rgba(13,77,77,.06),0 10px 28px rgba(13,77,77,.08);
+    --r-sm:10px; --r-md:12px; --r-lg:16px; --r-xl:20px;
+  }
+  body{font-size:15.5px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;color:var(--c-text)}
+  .u-app{color:var(--c-text)}
+  /* --- barre latérale --- */
+  .u-side{background:var(--c-side);padding:28px 16px}
+  .u-brand{padding:0 8px}
+  .u-side nav{gap:3px;margin-top:34px}
+  .u-side nav button{position:relative;gap:11px;min-height:44px;padding:10px 12px;font-size:15.5px;color:#c3d6cd;border-radius:var(--r-md);transition:background .15s,color .15s}
+  .u-side nav button span{width:auto;display:inline-grid;place-items:center}
+  .u-side nav button.on{background:#ffffff1c;color:#fff}
+  .u-side nav button.on::before{content:"";position:absolute;inset-inline-start:-16px;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:#bad09f}
+  .u-nav-ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:0 0 20px;opacity:.9}
+  .u-side nav button.on .u-nav-ic{opacity:1}
+  .u-side .u-nbadge{margin-inline-start:auto}
+  .u-side .u-sidenew{margin:24px 4px 0;font-size:15px;border-radius:var(--r-md)}
+  /* --- contenu et titres --- */
+  .u-content{padding:32px 36px 80px}
+  .u-header{margin-bottom:22px;align-items:flex-end}
+  .u-kicker{font-size:13px;font-weight:600;color:var(--c-text-3);letter-spacing:.1px}
+  .u-content h1{font-size:30px;letter-spacing:-.6px}
+  .u-sechead{margin:26px 0 10px}
+  .u-content .u-sechead h2{font-size:18.5px;display:flex;align-items:center;gap:8px}
+  .u-muted{color:var(--c-text-3)}
+  /* --- cartes : même bordure fine, même ombre discrète, mêmes arrondis --- */
+  .u-card,.u-metric,.u-dlcard,.ret-card,.tr-card,.dl-pubbar,.dl-more-box{border:1px solid var(--c-line);box-shadow:var(--sh-1)}
+  .u-card{border-radius:var(--r-lg);padding:18px}
+  .u-card.pad0{padding:0 18px}
+  .tr-card{border-radius:var(--r-lg)}
+  .u-metric{border-radius:var(--r-lg);padding:16px 18px;display:flex;flex-direction:column;gap:2px}
+  .u-metric span{font-size:13px;font-weight:600;color:var(--c-text-3)}
+  .u-metric strong{font-size:28px;margin:4px 0 2px;letter-spacing:-.5px;color:var(--c-text);font-variant-numeric:tabular-nums}
+  .u-metric .mini{font-size:13px;color:var(--c-text-2)}
+  button.u-metric{transition:box-shadow .15s,border-color .15s} button.u-metric:hover{box-shadow:var(--sh-2)}
+  .u-hero{border-radius:var(--r-xl);box-shadow:0 10px 30px rgba(13,77,77,.18)}
+  .u-dlcard{border-radius:var(--r-lg);border-inline-start:4px solid var(--c-primary)}
+  .u-dlprob{background:var(--c-err-bg);border:1px solid var(--c-err-line);color:#8a3a2a;border-radius:var(--r-md)}
+  /* --- boutons --- */
+  .u-btn,.tr-btn{font-size:15px;border-radius:var(--r-md);transition:background .15s,box-shadow .15s,border-color .15s,filter .15s}
+  .u-btn.primary,.tr-btn.primary{box-shadow:0 1px 2px rgba(13,77,77,.25)}
+  .u-btn.primary:hover,.tr-btn.primary:hover{background:var(--c-primary-2);filter:none}
+  .u-btn.ghost,.tr-btn.ghost{background:#fff;border:1px solid var(--c-line)} .u-btn.ghost:hover,.tr-btn.ghost:hover{border-color:#c6d6d2;filter:none;background:#f8fbfa}
+  .u-link{color:var(--c-primary-2)} .u-link:hover{text-decoration:underline;text-underline-offset:3px}
+  /* --- champs --- */
+  .u-field,.fld,.tr-sheet input,.tr-sheet textarea,.tr-sheet select{border:1px solid #d3dedb;border-radius:var(--r-md);background:#fff;transition:border-color .15s,box-shadow .15s}
+  .u-field:focus,.fld:focus,.tr-sheet input:focus,.tr-sheet textarea:focus,.tr-sheet select:focus{outline:0;border-color:var(--c-primary)!important;box-shadow:0 0 0 3px rgba(13,77,77,.12)}
+  input[type=search].u-field{padding-inline-start:42px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236f8482' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat right 14px center}
+  /* --- filtres --- */
+  .u-filters{gap:6px;margin:12px 0 16px}
+  .u-chip{border:1px solid var(--c-line);border-radius:999px;padding:6px 14px;min-height:36px;font-size:14px;color:var(--c-text-2);background:#fff;transition:background .15s,border-color .15s}
+  .u-chip:hover{border-color:#c6d6d2;background:#f8fbfa}
+  .u-chip.on{background:var(--c-primary);border-color:var(--c-primary);color:#fff}
+  /* --- listes de clients --- */
+  .u-crow{padding:15px 4px;gap:14px;border-bottom:1px solid var(--c-line-2);border-radius:var(--r-md);transition:background .12s}
+  .u-crow:hover{background:#f7faf9}
+  .u-avatar{border-radius:var(--r-md);background:var(--c-primary-soft)}
+  .u-cname{font-size:17px}
+  .u-compact{border:1px solid var(--c-line);background:#fff;border-radius:var(--r-md)}
+  .u-compact:hover{background:var(--c-primary-soft)}
+  /* --- statuts : vert = fait, ambre = attention, rouge = erreur / problème --- */
+  .u-badge{border-radius:999px;padding:3px 10px;font-weight:700}
+  .u-badge.debt{background:var(--c-err-bg);color:var(--c-err)}
+  .u-badge.soft{background:var(--c-ok-bg);color:var(--c-ok)}
+  .u-badge.lead{background:var(--c-warn-bg);color:var(--c-warn)}
+  .dl-chip{border-radius:999px}
+  .dl-chip.ok{background:var(--c-ok-bg);color:var(--c-ok);border-color:var(--c-ok-line)}
+  .dl-chip.st-absent,.dl-chip.st-impossible,.dl-chip.problem{background:var(--c-err-bg);color:var(--c-err);border-color:var(--c-err-line)}
+  .dl-chip.st-partial,.dl-chip.warnc{background:var(--c-warn-bg);color:var(--c-warn);border-color:var(--c-warn-line)}   /* après « problem » : partielle = ambre */
+  .u-tone-ok{color:var(--c-ok)} .u-tone-warn{color:var(--c-warn)}
+  /* --- états vides --- */
+  .u-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:34px 16px;color:var(--c-text-3);font-size:15px}
+  .u-empty::before{content:"";width:44px;height:44px;border-radius:50%;background:var(--c-primary-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%230d4d4d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") no-repeat center}
+  .u-help{background:#e8eeec;color:var(--c-text-2);border-radius:var(--r-md);font-size:14px}
+  /* --- fiche client --- */
+  .u-pills{gap:6px;border-bottom:1px solid var(--c-line);margin:18px 0}
+  .u-pills button{padding:11px 14px;border-radius:var(--r-md) var(--r-md) 0 0;transition:color .15s,background .15s}
+  .u-pills button:hover{background:#f4f7f6;color:var(--c-primary)}
+  .u-balance{border:1px solid var(--c-err-line);border-radius:var(--r-lg)}
+  .u-balance.clear{border-color:var(--c-ok-line)}
+  .u-actions .u-btn{min-height:48px}
+  /* --- tournées --- */
+  .tr-progress,.u-progress{height:6px;border-radius:99px}
+  .tr-next{border-inline-start:4px solid var(--c-primary);box-shadow:var(--sh-2)}
+  .tr-tabs{background:#e2ebe8;border-radius:var(--r-md)} .tr-tabs .on{box-shadow:0 1px 3px rgba(13,77,77,.15)}
+  /* --- livraisons : encaissements de la tournée --- */
+  .dl-paysum{border:1px solid var(--c-warn-line);background:#fffaf0;border-radius:var(--r-lg);padding:14px 16px;margin:10px 0 14px}
+  .dl-paysum h3{margin:0 0 10px;font-size:15.5px;display:flex;align-items:center;gap:7px;color:#5b4210}
+  .dl-paygrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .dl-paytile{background:#fff;border:1px solid #f1e3c4;border-radius:var(--r-md);padding:10px 12px;min-width:0}
+  .dl-paytile span{display:block;font-size:13px;color:#7a6331;font-weight:600}
+  .dl-paytile b{display:block;font-size:21px;color:#3f2f0c;margin-top:2px;font-variant-numeric:tabular-nums}
+  .dl-paytile small{display:block;font-size:12.5px;color:#7a6331}
+  /* --- retours : ouvert / traité / clôturé bien distincts --- */
+  .ret-card{border-radius:var(--r-lg);border-inline-start:4px solid var(--c-line)}
+  .ret-card.st-open{border-inline-start-color:#d8a54a}
+  .ret-card.st-handled{border-inline-start-color:var(--c-primary)}
+  .ret-card.st-closed{border-inline-start-color:#b7c4c1;background:#fbfcfc}
+  .ret-st{border-radius:999px;padding:3px 10px}
+  .ret-st.open{background:var(--c-warn-bg);color:var(--c-warn)} .ret-st.handled{background:var(--c-primary-soft);color:var(--c-primary)} .ret-st.closed{background:#eef1f0;color:#5d6b66}
+  .ret-dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:0 0 10px}
+  .ret-dot.open{background:#d8a54a} .ret-dot.handled{background:var(--c-primary)} .ret-dot.closed{background:#b7c4c1}
+  /* --- Morning : état de la synchronisation --- */
+  .u-syncbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--c-line);border-radius:var(--r-lg);padding:12px 14px;margin:0 0 16px;box-shadow:var(--sh-1);font-size:14.5px}
+  .u-syncbar .u-grow{min-width:200px}
+  .u-syncdot{width:10px;height:10px;border-radius:50%;background:var(--c-ok);flex:0 0 10px;box-shadow:0 0 0 4px var(--c-ok-bg)}
+  .u-syncdot.warn{background:#d8a54a;box-shadow:0 0 0 4px var(--c-warn-bg)} .u-syncdot.err{background:var(--c-err);box-shadow:0 0 0 4px var(--c-err-bg)}
+  .u-synccount{display:inline-flex;gap:6px;flex-wrap:wrap}
+  /* --- fenêtres --- */
+  .modal,.tr-sheet{border:1px solid var(--c-line);box-shadow:0 24px 64px rgba(13,48,47,.28)}
+  .modal-back{background:rgba(13,40,39,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  /* --- cartes Leaflet : jamais devant une fenêtre --- */
+  .u-map,.tr-map,.dl-posmap,#pickMap{isolation:isolate;position:relative;z-index:0}
+  @media(max-width:900px){ .u-content{padding:26px 20px 80px} .u-side nav button.on::before{inset-inline-start:-13px} }
+  @media(max-width:620px){
+    .u-content{padding:16px 14px 40px}
+    .u-content h1{font-size:26px}
+    .u-header{align-items:center}
+    .u-side nav button.on::before{display:none}
+    .u-metric{padding:12px 10px} .u-metric strong{font-size:20px}
+    .dl-paygrid{grid-template-columns:1fr 1fr 1fr;gap:6px} .dl-paytile{padding:8px} .dl-paytile b{font-size:17px}
+    .u-crow{padding:13px 2px}
+    .u-pills{gap:2px} .u-pills button{padding:10px 10px}
+  }
 </style>
 </head>
 <body>
@@ -822,6 +959,19 @@ async function logout(){ await sb.auth.signOut(); }
 /* ---------- navigation : barre de côté (ordinateur) et barre du bas (téléphone) ---------- */
 const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['leads','☆','לקוחות פוטנציאליים'],['tasks','▣','מסלולים'],['dlv','⛟','משלוחים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
 const ADMIN_TABS=new Set(['mdir','dlv']);   // onglets réservés à l'administrateur (la base le revérifie)
+// Icônes du menu (traits fins, même style partout) — remplacent les symboles texte
+const NAV_SVG={
+  today:'<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8 14h3"/>',
+  list:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.6 3 5.2"/>',
+  leads:'<path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>',
+  tasks:'<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
+  dlv:'<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>',
+  deliveries:'<path d="M4 9h13l-3-3M20 15H7l3 3"/>',
+  money:'<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
+  map:'<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  mdir:'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>'
+};
+const navIc=id=>`<svg class="u-nav-ic" viewBox="0 0 24 24" aria-hidden="true">${NAV_SVG[id]||''}</svg>`;
 function navActive(){
   const t=state.tab;
   if(t==='profile'){ const c=state.stores.find(x=>x.id===state.sel); return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || (c&&c.lead?'leads':'list'); }
@@ -836,7 +986,7 @@ function navButtons(mobile){
     : id==='mdir'&&nDir ? `<i class="u-nbadge" title="${nDir} לקוחות שעוד לא אצל הסוכן">${nDir}</i>`
     : id==='leads'&&nLead ? `<i class="u-nbadge" title="${nLead} לקוחות פוטנציאליים">${nLead}</i>` : '';
   const nLead=state.stores.filter(s=>s.lead).length;
-  return NAVS.filter(([id])=>(!ADMIN_TABS.has(id) || state.isAdmin) && !(mobile && id==='leads')).map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
+  return NAVS.filter(([id])=>(!ADMIN_TABS.has(id) || state.isAdmin) && !(mobile && id==='leads')).map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${navIc(id)}</b>`:`<span aria-hidden="true">${navIc(id)}</span>`}<span class="u-nav-lbl">${label}</span>${badge(id)}</button>`).join('');
 }
 function sidebar(){
   return `<aside class="u-side${state.menuOpen?' open':''}" id="sideMenu">
@@ -2339,7 +2489,7 @@ const DL_ICONS = {
   pin:'<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/>'
 };
 const dlIc = n => `<svg class="dl-i" viewBox="0 0 24 24" aria-hidden="true">${DL_ICONS[n]||''}</svg>`;
-const dlChip = (st) => { const s=Delivery.statusInfo(st); return `<span class="dl-chip ${s.tone}">${dlIc(s.icon)}${esc(s.label)}</span>`; };
+const dlChip = (st) => { const s=Delivery.statusInfo(st); return `<span class="dl-chip ${s.tone} st-${esc(st||'pending')}">${dlIc(s.icon)}${esc(s.label)}</span>`; };   // st-* : complète / partielle / impossible bien distinctes
 const dlTime = iso => { try{ return new Date(iso).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'}); }catch(e){ return ''; } };
 const dlDateTime = iso => { try{ const d=new Date(iso); return d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',timeZone:'Asia/Jerusalem'})+' '+dlTime(iso); }catch(e){ return ''; } };
 const driverOf = id => state.drivers.find(d=>d.id===id) || null;
@@ -2461,7 +2611,7 @@ function retCard(r, compact){
   else if(st==='handled') acts=`<span class="u-muted">ממתינה לאישור הסוכן</span><button class="u-link" data-ret-undo="${r.id}">ביטול הסימון</button>`;
   // administrateur : peut aussi supprimer un retour traité ou fermé (la base le revérifie : is_admin)
   if(st!=='open' && state.isAdmin) acts+=`<button class="u-link" data-ret-del="${r.id}">מחיקה</button>`;
-  return `<article class="ret-card">${head}
+  return `<article class="ret-card st-${st}">${head}
     ${retLinesHtml(r.items)}
     <div class="u-muted">סיבה: ${esc(Returns.reasonLabel(r.reason))}${r.note?' · '+esc(r.note):''}${r.photoPath?` · <button class="u-link" data-ret-file="${r.id}" data-kind="photo" style="padding:0">📷 תמונה</button>`:''}</div>
     ${done}${acts?`<div class="ret-acts">${acts}</div>`:''}</article>`;
@@ -2469,16 +2619,17 @@ function retCard(r, compact){
 function returnsSection(){
   const g=Returns.groups(state.returns, meWho());
   const closedShown=state.retAllClosed?g.closed:g.closed.slice(0,5);
-  const head=(t,n)=>`<div class="u-sechead"><h2>${t}${n?' <span class="u-badge">'+n+'</span>':''}</h2></div>`;
+  // pastille de couleur = état : ambre ouvert · vert traité (attend le commercial) · gris clôturé
+  const head=(t,n,st)=>`<div class="u-sechead"><h2>${st?`<span class="ret-dot ${st}" aria-hidden="true"></span>`:''}${t}${n?' <span class="u-badge">'+n+'</span>':''}</h2></div>`;
   const empty=t=>`<div class="u-card u-empty" style="margin-top:0">${t}</div>`;
   return `<div class="u-dash">
       <div>
-        ${g.toAck.length?head('טופלו · לאשר שראית',g.toAck.length)+g.toAck.map(r=>retCard(r)).join(''):''}
-        ${head('פתוחות',g.open.length)}${g.open.length?g.open.map(r=>retCard(r)).join(''):empty('אין חזרות פתוחות')}
+        ${g.toAck.length?head('טופלו · לאשר שראית',g.toAck.length,'handled')+g.toAck.map(r=>retCard(r)).join(''):''}
+        ${head('פתוחות',g.open.length,'open')}${g.open.length?g.open.map(r=>retCard(r)).join(''):empty('אין חזרות פתוחות')}
       </div>
       <div>
-        ${g.waiting.length?head('ממתינות לאישור הסוכן',g.waiting.length)+g.waiting.map(r=>retCard(r)).join(''):''}
-        ${head('נסגרו',0)}${g.closed.length?closedShown.map(r=>retCard(r)).join('')
+        ${g.waiting.length?head('טופלו · ממתינות לאישור הסוכן',g.waiting.length,'handled')+g.waiting.map(r=>retCard(r)).join(''):''}
+        ${head('נסגרו',0,'closed')}${g.closed.length?closedShown.map(r=>retCard(r)).join('')
           +(g.closed.length>5?`<button class="u-btn ghost u-full" data-ret-allclosed>${state.retAllClosed?'הצגת פחות':'הצגת כל '+g.closed.length}</button>`:''):empty('עוד אין חזרות סגורות')}
       </div>
     </div>
@@ -2883,7 +3034,13 @@ function screenDeliveryTrip(t){
     ${(()=>{ const cash=ordered.filter(x=>x.paymentMethod==='cash'), chq=ordered.filter(x=>x.paymentMethod==='cheque'), none=ordered.filter(x=>x.paymentMethod==='none').length;
       if(!cash.length && !chq.length && !none) return '';
       const sum=cash.reduce((a,x)=>a+(x.paymentAmount||0),0);
-      return `<div class="dl-pay"><b>💰 נגבה ע״י הנהג:</b> מזומן ${money(sum)}${cash.length?' ('+cash.length+')':''} · ${chq.length===1?'צ׳ק אחד':chq.length+' צ׳קים'}${none?' · '+none+' ללא תשלום':''}</div>`; })()}`;
+      // même calcul qu'avant (somme des montants en espèces saisis par le livreur) ; seule la présentation change
+      return `<section class="dl-paysum" aria-label="נגבה ע״י הנהג"><h3>💰 נגבה ע״י הנהג במסלול הזה</h3>
+        <div class="dl-paygrid">
+          <div class="dl-paytile"><span>מזומן</span><b><span class="money">${money(sum)}</span></b><small>${cash.length===1?'משלוח אחד':cash.length+' משלוחים'}</small></div>
+          <div class="dl-paytile"><span>צ׳קים</span><b>${chq.length}</b><small>${chq.length?'הצילום בכרטיס המשלוח':'לא התקבלו צ׳קים'}</small></div>
+          <div class="dl-paytile"><span>ללא תשלום</span><b>${none}</b><small>${none===1?'משלוח אחד':none+' משלוחים'}</small></div>
+        </div></section>`; })()}`;
   // départ et arrivée
   const geoLine=(addr,gps,empty)=> !addr ? `<div class="dl-geo">${empty}</div>`
     : parseLL(gps) ? `<div class="dl-geo ok">${dlIc('check')}המיקום נקבע מהרשימה</div>`
@@ -4666,7 +4823,19 @@ function reservedCard(s){
 function screenMorningDir(){
   const { absent, hidden }=morningAbsent();
   const reserved=state.stores.filter(s=>!s.shared).sort((a,b)=>(a.name||'').localeCompare(b.name||'','he'));
-  return `${uHeader('לקוחות שרק אתה רואה · „הוספה לסוכן” משתף אותם','מורנינג','')}
+  // état de la synchronisation : mêmes données que l'écran כספים (state.msync), rien d'inventé
+  const ms=state.msync, noTax=absent.filter(d=>!d.tax_id).length+reserved.filter(s=>!s.taxId).length;
+  const syncTone = !mReady() ? 'err' : ms&&ms.last_error ? 'warn' : ms&&ms.last_ok ? '' : 'warn';
+  const syncTxt = state.msyncing ? 'מתעדכן ממורנינג…'
+    : !mReady() ? (state.mstate==='loading'?'טוען נתוני מורנינג…':'נתוני מורנינג לא נטענו')
+    : ms&&ms.last_ok ? 'מסונכרן עם מורנינג · עודכן '+sinceLabel(ms.last_ok) : 'עוד לא בוצע עדכון ממורנינג';
+  const syncBar=`<div class="u-syncbar" role="status"><span class="u-syncdot ${syncTone}" aria-hidden="true"></span>
+      <div class="u-grow"><b>${esc(syncTxt)}</b>${ms&&ms.last_error?`<div class="u-tone-warn u-small">⚠ ${esc(ms.last_error)}</div>`:''}</div>
+      <span class="u-synccount"><span class="u-badge">${reserved.length} רק אצלך</span><span class="u-badge">${absent.length} עוד לא ב-CRM</span>${noTax?`<span class="u-badge lead">${noTax} בלי ח.פ</span>`:''}</span>
+    </div>`;
+  return `${uHeader('לקוחות שרק אתה רואה · „הוספה לסוכן” משתף אותם','מורנינג',
+      state.msyncing?`<button class="u-btn ghost" data-msyncall disabled>מתעדכן ממורנינג…</button>`:`<button class="u-btn ghost" data-msyncall>↻ רענון</button>`)}
+    ${syncBar}
     ${reserved.length?reserved.map(reservedCard).join(''):'<div class="u-card u-empty">✓ כל הלקוחות נמצאים גם אצל הסוכן</div>'}
     ${absent.length?`<h2 style="margin:26px 0 8px">במורנינג ועוד לא ב-CRM</h2>`:''}
     ${absent.length?absent.map(mdirCard).join(''):''}
