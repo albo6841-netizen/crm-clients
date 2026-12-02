@@ -16,6 +16,7 @@
 <script src="./tour.js"></script>
 <script src="./insights.js"></script>
 <script src="./returns.js"></script>
+<script src="./addr-rank.js"></script>
 <script src="./auto-refresh.js"></script>
 <script src="./delivery-core.js"></script>
 <script src="./route-plan.js"></script>
@@ -1685,7 +1686,7 @@ function addressSuggest(root, input, box, onChange, opts={}){
     const poi=(p.name && p.name!==p.street && !['street','city','district','locality'].includes(p.type)) ? p.name : '';
     const value=[street||p.name||'', city].filter(Boolean).join(', ');
     const c=(f.geometry&&f.geometry.coordinates)||[];
-    return { value, street, city, name:p.name||'', title:poi||street||p.name||city, sub:poi?[street,city].filter(Boolean).join(', '):city, ll:c.length===2?[+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]:null }; };
+    return { value, street, city, name:p.name||'', type:p.type||'', housenumber:p.housenumber||'', title:poi||street||p.name||city, sub:poi?[street,city].filter(Boolean).join(', '):city, ll:c.length===2?[+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]:null }; };
   input.setAttribute('autocomplete','off');
   input.addEventListener('input', ()=>{
     clearTimeout(timer); onChange&&onChange(null);
@@ -1693,9 +1694,10 @@ function addressSuggest(root, input, box, onChange, opts={}){
     timer=setTimeout(async()=>{
       const my=++seq;
       try{
-        const r=await fetch('https://photon.komoot.io/api/?limit=6&lang=default&bbox=34.2,29.4,35.95,33.35&q='+encodeURIComponent(opts.query?opts.query(q):q));
+        const qq=opts.query?opts.query(q):q;   // + centre du pays en priorité (Sharon / Gush Dan)
+        const r=await fetch('https://photon.komoot.io/api/?limit=12&lang=default&lat=32.2&lon=34.9&bbox=34.2,29.4,35.95,33.35&q='+encodeURIComponent(qq));
         const j=await r.json(); if(my!==seq) return;
-        const seen=new Set(); list=(j.features||[]).map(fmt).filter(x=>x.value && !seen.has(x.value) && seen.add(x.value));
+        const seen=new Set(); list=AddrRank.rank(qq, (j.features||[]).map(fmt).filter(x=>x.value && !seen.has(x.value) && seen.add(x.value)));
         box.classList.add('open');
         box.innerHTML = (list.length ? list.map((x,i)=>`<button type="button" class="tr-hit" data-addr="${i}"><span class="tr-grow"><b>${esc(x.title)}</b><span class="tr-addr">📍 ${esc(x.sub||x.value)}</span></span><span class="tr-plus">בחירה</span></button>`).join('')
           : `<div class="tr-muted" style="padding:6px 2px">לא נמצאה כתובת כזו · אפשר להמשיך לכתוב</div>`)
