@@ -3597,11 +3597,29 @@ function linkCard(t){
       <button class="tr-btn ${l.revoked_at||st==='expired'?'primary':'ghost'}" data-dl-linknew="${t.id}">${dlIc('link')}יצירת קישור חדש</button>
     </div></section>`;
 }
+// Validité du lien : boutons rapides + jour (calendrier) + heure (liste) — plus de sélecteur date+heure difficile à valider
 function expiryField(id, value){
-  const min=Delivery.utcToIlInput(new Date(Date.now()+10*60e3).toISOString()), max=Delivery.utcToIlInput(new Date(Date.now()+30*86400e3).toISOString());
-  return `<label for="${id}">תוקף הקישור עד <span class="tr-muted">(שעון ישראל)</span></label>
-    <input id="${id}" type="datetime-local" class="ltr" value="${esc(value)}" min="${min}" max="${max}">`;
+  const [d0,t0]=String(value||'').split('T'), today=todayStr();
+  const day=n=>{ const [y,m,dd]=today.split('-').map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); };
+  const times=[]; for(let h=6;h<=23;h++) for(const mm of ['00','30']) times.push(String(h).padStart(2,'0')+':'+mm);
+  if(t0 && !times.includes(t0)){ times.push(t0); times.sort(); }
+  const quick=[['היום עד 22:00',day(0)+'T22:00'],['מחר עד 22:00',day(1)+'T22:00'],['עוד 3 ימים',day(3)+'T22:00']];
+  return `<label>תוקף הקישור עד <span class="tr-muted">(שעון ישראל)</span></label>
+    <input id="${id}" type="hidden" value="${esc(value)}">
+    <div class="tr-chips" style="margin:4px 0 8px">${quick.map(([l,v])=>`<button type="button" class="tr-chip${v===value?' on':''}" data-expset="${id}|${v}">${l}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px">
+      <input id="${id}_d" type="date" class="ltr" style="flex:1.4" aria-label="יום" value="${esc(d0||'')}" min="${today}" max="${day(30)}" data-expof="${id}">
+      <select id="${id}_t" class="ltr" style="flex:1" aria-label="שעה" data-expof="${id}">${times.map(x=>`<option ${x===t0?'selected':''}>${x}</option>`).join('')}</select>
+    </div>`;
 }
+document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-expset]'); if(!b) return;
+  const [id,v]=b.dataset.expset.split('|'), h=document.getElementById(id); if(!h) return;
+  h.value=v; const d=document.getElementById(id+'_d'), t=document.getElementById(id+'_t'); if(d) d.value=v.slice(0,10); if(t) t.value=v.slice(11);
+  b.parentNode.querySelectorAll('[data-expset]').forEach(x=>x.classList.toggle('on', x===b)); });
+document.addEventListener('change', e=>{ const el=e.target.closest&&e.target.closest('[data-expof]'); if(!el) return;
+  const id=el.dataset.expof, d=document.getElementById(id+'_d'), t=document.getElementById(id+'_t'), h=document.getElementById(id);
+  if(h) h.value=d&&t&&d.value&&t.value ? d.value+'T'+t.value : '';
+  document.querySelectorAll('[data-expset^="'+id+'|"]').forEach(x=>x.classList.toggle('on', x.dataset.expset===id+'|'+(h&&h.value))); });
 function checkExpiry(v){
   const iso=Delivery.ilToUtcISO(v);
   if(!iso) return [null,'יש לבחור תאריך ושעה'];
