@@ -2744,7 +2744,7 @@ function driverRoutesSection(){
 function deliveryAssignCard(t){
   const act=state.drivers.filter(d=>d.active);
   return `<section class="tr-card dl-assign">
-    <div class="tr-row"><h3>${dlIc('truck')} שיוך נהג</h3></div>
+    <div class="tr-row"><h3>${dlIc('truck')} שיוך נהג</h3>${act.length?`<button class="u-link" data-drivers>＋ נהג חדש / עריכה</button>`:''}</div>
     <p class="tr-muted" style="margin:6px 0 10px">בוחרים נהג: המסלול נשאר טיוטה עד „שליחה לנהג”. או יוצרים קישור לנהג — בלי כניסה בטלפון ובלי SMS.</p>
     ${act.length?`<div style="display:flex;gap:8px"><select class="u-field" id="dlAssign" aria-label="בחירת נהג"><option value="">בחירת נהג…</option>${act.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
       <button class="tr-btn primary" data-dl-assign="${t.id}">שיוך</button></div>
@@ -3459,7 +3459,7 @@ function driversSheet(){
     <input id="dlNewPhone" class="ltr" type="tel" placeholder="050-123-4567" style="margin-top:8px" autocomplete="off">
     <div id="dlDrvErr" class="u-late" style="font-weight:700;margin-top:8px"></div>
     <button class="tr-btn primary tr-full" style="margin-top:8px" data-add>＋ הוספת נהג</button>
-    <p class="tr-muted" style="margin-top:12px">כתובת מרחב הנהגים: <b class="ltr">crm-clients-il.vercel.app/driver</b></p>`);
+    <p class="tr-muted" style="margin-top:12px">כתובת מרחב הנהגים: <b class="ltr">${esc(location.host)}/driver</b></p>`);
   sh.el.querySelector('.tr-sheet').classList.add('dl-wide');
   const err=t=>{ sh.q('#dlDrvErr').textContent=t||''; };
   const draw=()=>{
