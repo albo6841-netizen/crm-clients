@@ -737,7 +737,7 @@ function render(){
   const t=state.tab;
   const body = state.loading ? centered(`<div class="spinner"></div>`)
     : t==='list' ? screenClients() : t==='profile' ? screenProfile() : t==='map' ? screenMap()
-    : t==='tasks' ? screenTasks() : t==='deliveries' ? screenDeliveries() : t==='trip' ? screenTrip() : t==='money' ? screenMoney()
+    : t==='tasks' ? screenTasks() : t==='dlv' && state.isAdmin ? screenDriverRoutes() : t==='deliveries' ? screenDeliveries() : t==='trip' ? screenTrip() : t==='money' ? screenMoney()
     : t==='mdir' && state.isAdmin ? screenMorningDir() : screenToday();
   app.innerHTML = `${bottomNav()}<div class="u-app">${sidebar()}<main class="u-content">${body}</main></div>`;
   wire();
@@ -794,12 +794,12 @@ function wireLogin(){
 async function logout(){ await sb.auth.signOut(); }
 
 /* ---------- navigation : barre de côté (ordinateur) et barre du bas (téléphone) ---------- */
-const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['leads','☆','לקוחות פוטנציאליים'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
-const ADMIN_TABS=new Set(['mdir']);   // onglets réservés à l'administrateur (la base le revérifie)
+const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['leads','☆','לקוחות פוטנציאליים'],['tasks','▣','מסלולים'],['dlv','⛟','משלוחים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
+const ADMIN_TABS=new Set(['mdir','dlv']);   // onglets réservés à l'administrateur (la base le revérifie)
 function navActive(){
   const t=state.tab;
   if(t==='profile'){ const c=state.stores.find(x=>x.id===state.sel); return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || (c&&c.lead?'leads':'list'); }
-  if(t==='trip') return 'tasks';   // journées du commercial ET tournées des livreurs : sous « מסלולים »
+  if(t==='trip'){ const tr=state.trips.find(x=>x.id===state.selTrip); return tr&&tr.kind==='delivery'?'dlv':'tasks'; }   // journée du commercial → מסלולים ; tournée des livreurs → משלוחים
   if(t==='list' && state.clientKind==='lead') return 'leads';   // לקוחות פוטנציאליים = liste filtrée
   return t;
 }
@@ -945,7 +945,7 @@ function screenToday(){
     </div>
     <div class="u-dash">
       <div>${hero}
-        ${dlTrips.length?`<div class="u-sechead"><h2>מעקב משלוחים</h2><button class="u-link" data-nav="tasks">כל המשלוחים</button></div>${dlTrips.map(homeDlCard).join('')}`:''}
+        ${dlTrips.length?`<div class="u-sechead"><h2>מעקב משלוחים</h2><button class="u-link" data-nav="dlv">כל המשלוחים</button></div>${dlTrips.map(homeDlCard).join('')}`:''}
         ${homeReturnsHtml()}
         <div class="u-sechead"><h2>המשימות שלי${open.length?' <span class="u-badge">'+open.length+'</span>':''}</h2><button class="u-link" data-addtask>＋ הוספה</button></div>
         <div class="u-card pad0">${shown.length?shown.map(taskLine).join(''):'<div class="u-empty">אין משימות פתוחות</div>'}</div>
@@ -1740,7 +1740,7 @@ function screenTasks(){
       <button class="u-btn u-full" data-t-open="${t.id}">המשך למסלול ←</button></section>`; };
   const pastShown = state.tour.allPast ? past : past.slice(0,5);
   return `<div class="tr-screen">
-    ${uHeader('ביקורים של הסוכן · משלוחים של הנהגים','מסלולים','')}
+    ${uHeader('הימים של הסוכן','מסלולים','')}
     <section class="zone vis" aria-label="ימי הביקורים של הסוכן">
     <div class="zone-head"><span class="zone-tag"><span aria-hidden="true">💼</span>הסוכן · ביקורים</span><button class="u-btn primary" data-t-newday>＋ יום חדש</button></div>
     <div class="u-dash">
@@ -1754,7 +1754,13 @@ function screenTasks(){
       </div>
     </div>
     </section>
-    ${state.isAdmin?driverRoutesSection():''}
+  </div>`;
+}
+// משלוחים : écran à part (administrateur seulement), les tournées des livreurs
+function screenDriverRoutes(){
+  return `<div class="tr-screen">
+    ${uHeader('המסלולים של הנהגים','משלוחים','')}
+    ${driverRoutesSection()}
   </div>`;
 }
 function openTripView(id){
@@ -2151,7 +2157,7 @@ function deleteTripSheet(id){
       flash(/trip_has_proofs/.test(error.message||'')?'אי אפשר למחוק: יש במסלול תמונה או חתימה':'שגיאה במחיקה'); return; }
     sh.close();
     await loadTrips(); await loadTasks(); if(isDl) await loadDelivery();
-    state.selTrip=null; goTab('tasks');
+    state.selTrip=null; goTab(isDl?'dlv':'tasks');
     flash(gone?'המסלול כבר נמחק':(isDl?'מסלול המשלוחים נמחק':'המסלול נמחק'));
   };
 }
@@ -2903,7 +2909,7 @@ function screenDeliveryTrip(t){
     ${pending.slice().reverse().map((s,k)=>{ const nd=state.ddocs.filter(x=>x.task_id===s.id).length;
       return `<div class="dl-loadrow"><span>${k+1}. ${esc(stopName(s))}</span><b>${nd?(nd===1?'תעודה אחת':nd+' תעודות'):'אין תעודה'}</b></div>`; }).join('')}</section>` : '';
   return `<div class="tr-screen">
-    <button class="u-back" data-nav="tasks">→ כל המסלולים</button>
+    <button class="u-back" data-nav="dlv">→ כל המשלוחים</button>
     ${uHeader(esc(dateLong(t.date))+' · משלוח', esc(t.name||('יום '+fmtDate(t.date))),
       `<span class="dl-headact">${t.driverId?`<button class="u-btn ghost" data-dl-linkpanel="${t.id}">${dlIc('link')}ניהול קישור</button>`:''}<button class="u-btn ghost" data-t-settings aria-label="הגדרות המסלול">⚙ הגדרות</button></span>`)}
     ${t.driverId?`<div class="dl-headchips"><span class="dl-chip ${pub?'ok':'draft'}">${dlIc('user')}${esc(d?d.name:'נהג')} · ${pub?(dr.v?'גרסה '+dr.v.version+(dr.dirty?' · יש טיוטה':''):'נשלח לנהג'):'טיוטה'}</span>${linkChip}</div>`:''}
