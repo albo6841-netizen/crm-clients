@@ -908,7 +908,8 @@ function screenToday(){
   const shown=tasks.filter(t=>!t.done || Insights.localDay(t.doneAt)===d)
     .sort((a,b)=>(a.done-b.done) || (a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
   const metric=(label,val,mini)=>`<div class="u-metric"><span>${label}</span><strong>${val}</strong><div class="mini">${mini}</div></div>`;
-  const dlTrips=homeDeliveryTrips(), dlLiveStops=dlTrips.flatMap(t=>dlLive(t.id)), dlPr=Delivery.progress(dlLiveStops.map(dlRow));
+  // livreurs / משלוחים : réservé à l'administrateur
+  const dlTrips=state.isAdmin?homeDeliveryTrips():[], dlLiveStops=dlTrips.flatMap(t=>dlLive(t.id)), dlPr=Delivery.progress(dlLiveStops.map(dlRow));
   const dlOpen=dlLiveStops.filter(s=>Delivery.openProblem(dlRow(s))).length;
 
   // la tournée du jour (celle qui a encore des arrêts à faire)
@@ -936,9 +937,9 @@ function screenToday(){
       <button class="u-btn" data-sug="${x.store.id}" data-sugtab="${sugTab[x.kind]}">בדיקה</button></div>`).join('');
 
   return `${uHeader(esc(dayKicker(d)), greeting(), `<button class="u-btn ghost" data-newclient>＋ לקוח חדש</button>`)}
-    <div class="u-metrics">
+    <div class="u-metrics"${state.isAdmin?'':' style="grid-template-columns:repeat(2,minmax(0,1fr))"'}>
       ${metric('ביקורים שנותרו היום', left, done===1?'ביקור אחד הושלם':done+' ביקורים הושלמו')}
-      ${metric('משלוחים שנותרו', dlPr.remaining, !dlTrips.length?'אין מסלול משלוחים היום':dlOpen?'<span class="u-late">'+(dlOpen===1?'בעיה פתוחה אחת':dlOpen+' בעיות פתוחות')+'</span>':dlTrips.length===1?'מסלול אחד':dlTrips.length+' מסלולים')}
+      ${!state.isAdmin?'':metric('משלוחים שנותרו', dlPr.remaining, !dlTrips.length?'אין מסלול משלוחים היום':dlOpen?'<span class="u-late">'+(dlOpen===1?'בעיה פתוחה אחת':dlOpen+' בעיות פתוחות')+'</span>':dlTrips.length===1?'מסלול אחד':dlTrips.length+' מסלולים')}
       ${(()=>{ const idle=!mReady()?mNA():debtors.length===1?'לקוח אחד':debtors.length+' לקוחות';   // « מתעדכן » pendant la mise à jour Morning
         return `<div class="u-metric"><span>יתרות פתוחות</span><strong>${mMoney(Math.round(total))}</strong><div class="mini" id="homeDebtMini" data-idle="${esc(idle)}">${state.msyncing?'מתעדכן ממורנינג…':idle}</div></div>`; })()}
     </div>
@@ -1753,7 +1754,7 @@ function screenTasks(){
       </div>
     </div>
     </section>
-    ${driverRoutesSection()}
+    ${state.isAdmin?driverRoutesSection():''}
   </div>`;
 }
 function openTripView(id){
