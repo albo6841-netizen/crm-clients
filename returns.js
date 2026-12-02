@@ -93,19 +93,23 @@
     return ls.length ? Math.round(ls.reduce((s, l) => s + (+l.qty || 1) * +l.price, 0) * 100) / 100 : null;
   }
   // Produits achetés par un client, d'après les lignes de ses factures Morning :
-  // un produit = même n° catalogue (sinon même nom) ; prix = celui de la facture la plus récente.
+  // un produit = même nom (espaces, guillemets et majuscules ignorés) OU même vrai n° catalogue ;
+  // les n° vides ou bidon (« . ») sont ignorés (ils créaient des doublons) ; prix = facture la plus récente.
   function productsOf(docs) {
-    const map = new Map();
+    const map = new Map(), bySku = new Map(), out = [];
+    const keyOf = s => s.toLowerCase().replace(/[׳'"״`]/g, '').replace(/\s+/g, ' ').trim();
+    const realSku = s => { s = String(s || '').trim(); return /[0-9a-z֐-׿]/i.test(s) ? s : null; };
     const sorted = (docs || []).filter(d => Array.isArray(d.lines) && d.status !== 3 && d.status !== 4)   // 3/4 = annulée
       .sort((a, b) => String(b.doc_date || '').localeCompare(String(a.doc_date || '')));
     for (const d of sorted) for (const l of d.lines) {
-      const name = String((l && l.name) || '').trim(); if (!name) continue;
-      const key = l.sku ? 'sku:' + l.sku : 'name:' + name;
-      const p = map.get(key);
-      if (!p) map.set(key, { name, sku: l.sku || null, price: l.price == null ? null : +l.price, date: d.doc_date || '', number: d.number || '', times: 1, qty: +l.qty || 0 });
-      else { p.times++; p.qty += +l.qty || 0; }
+      const name = String((l && l.name) || '').replace(/\s+/g, ' ').trim(); if (!name) continue;
+      const key = keyOf(name), sku = realSku(l.sku);
+      let p = map.get(key) || (sku && bySku.get(sku));
+      if (!p) { p = { name, sku, price: l.price == null ? null : +l.price, date: d.doc_date || '', number: d.number || '', times: 1, qty: +l.qty || 0 }; out.push(p); }
+      else { p.times++; p.qty += +l.qty || 0; if (!p.sku && sku) p.sku = sku; }
+      map.set(key, p); if (sku && !bySku.has(sku)) bySku.set(sku, p);
     }
-    return [...map.values()];   // le plus récemment acheté d'abord
+    return out;   // le plus récemment acheté d'abord
   }
   // Recherche pendant la frappe : tous les mots tapés doivent se trouver dans le nom (ou le n° catalogue).
   // Ordre : le nom commence par ce qui est tapé, puis un mot du nom commence par ça, puis le reste ;

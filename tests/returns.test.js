@@ -127,6 +127,18 @@ test('produits du client d\'après ses factures : prix le plus récent, factures
   assert.deepEqual(ps.map(p => [p.name, p.price, p.date, p.times, p.qty]), [['חלב 3% 1 ליטר', 6.5, '2026-11-15', 2, 6], ['לחם', 9, '2026-10-01', 1, 2]]);
 });
 
+test('produits du client : pas de doublon quand le n° catalogue est vide ou bidon (« . »)', () => {
+  const docs = [
+    { doc_date: '2026-11-30', number: '50591', status: 0, lines: [{ name: 'שימעון אריש אריסה קטן (20)', qty: 1 }, { name: 'שימעון אריש אריסה גדול (12)', qty: 1 }] },
+    { doc_date: '2026-11-11', number: '50553', status: 0, lines: [{ name: 'שימעון  אריש אריסה קטן (20) ', qty: 2, sku: '.' }] },
+  ];
+  const ps = R.productsOf(docs);
+  assert.deepEqual(ps.map(p => [p.name, p.number, p.times, p.qty, p.sku]), [
+    ['שימעון אריש אריסה קטן (20)', '50591', 2, 3, null],
+    ['שימעון אריש אריסה גדול (12)', '50591', 1, 1, null],
+  ]);
+});
+
 test('recherche pendant la frappe : tous les mots, début du nom d\'abord, puis les plus achetés', () => {
   const ps = [
     { name: 'אואזיס - טרופי 330 מ״ל (24)', times: 6 },
