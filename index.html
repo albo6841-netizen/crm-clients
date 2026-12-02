@@ -783,20 +783,23 @@ function wireLogin(){
 async function logout(){ await sb.auth.signOut(); }
 
 /* ---------- navigation : barre de côté (ordinateur) et barre du bas (téléphone) ---------- */
-const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
+const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['leads','☆','לקוחות פוטנציאליים'],['tasks','▣','מסלולים'],['deliveries','⇄','חזרות'],['money','₪','כספים'],['map','⌖','מפה'],['mdir','Ⓜ','מורנינג']];
 const ADMIN_TABS=new Set(['mdir']);   // onglets réservés à l'administrateur (la base le revérifie)
 function navActive(){
   const t=state.tab;
   if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || 'list';
   if(t==='trip') return 'tasks';   // journées du commercial ET tournées des livreurs : sous « מסלולים »
+  if(t==='list' && state.clientKind==='lead') return 'leads';   // לקוחות פוטנציאליים = liste filtrée
   return t;
 }
 function navButtons(mobile){
   const a=navActive(), nRet=Returns.myActions(state.returns, meWho());   // retours qui attendent une action de moi
   const nDir=state.isAdmin ? morningAbsent().absent.length : 0;   // clients Morning pas encore dans le CRM
   const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>`
-    : id==='mdir'&&nDir ? `<i class="u-nbadge" title="${nDir} לקוחות במורנינג שאינם ב-CRM">${nDir}</i>` : '';
-  return NAVS.filter(([id])=>!ADMIN_TABS.has(id) || state.isAdmin).map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
+    : id==='mdir'&&nDir ? `<i class="u-nbadge" title="${nDir} לקוחות במורנינג שאינם ב-CRM">${nDir}</i>`
+    : id==='leads'&&nLead ? `<i class="u-nbadge" title="${nLead} לקוחות פוטנציאליים">${nLead}</i>` : '';
+  const nLead=state.stores.filter(s=>s.lead).length;
+  return NAVS.filter(([id])=>(!ADMIN_TABS.has(id) || state.isAdmin) && !(mobile && id==='leads')).map(([id,ic,label])=>`<button data-nav="${id}" class="${a===id?'on':''}" ${a===id?'aria-current="page"':''}>${mobile?`<b aria-hidden="true">${ic}</b>`:`<span aria-hidden="true">${ic}</span>`}${label}${badge(id)}</button>`).join('');
 }
 function sidebar(){
   return `<aside class="u-side">
@@ -4054,6 +4057,8 @@ function refreshLedgerIfOld(cid){
 function newStore(){ clientForm(); }
 function goTab(id){
   if(id==='add'){ clientForm(); return; }
+  if(id==='leads'){ state.clientKind='lead'; id='list'; }
+  else if(id==='list') state.clientKind='';
   state.tab=id; render(); window.scrollTo(0,0);
   if(id==='money'||id==='mdir') maybeAutoSync('open');   // כספים / מורנינג : données Morning les plus fraîches possible
 }
