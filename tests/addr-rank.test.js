@@ -20,7 +20,8 @@ test('maison exacte en tête quand elle existe', () => {
   assert.equal(r[0].value, 'אוסישקין 1, נתניה'); assert.ok(!r[0].approx);
 });
 test('village absent d\'OpenStreetMap (conseil régional) : la ville tapée est gardée, carrefours « / » retirés', () => {
-  const r = A.rank('הפרחים 44 ניצני עוז', [it('street', 'הפרחים', '', '', 'מטה מועצה אזורית לב השרון'), it('house', 'הפרחים/ערוגות', 'הפרחים', '', 'מטה מועצה אזורית לב השרון')]);
+  const r = A.rank('הפרחים 44 ניצני עוז', [it('street', 'הפרחים', '', '', 'מטה מועצה אזורית לב השרון'), it('house', 'הפרחים/ערוגות', 'הפרחים', '', 'מטה מועצה אזורית לב השרון'), it('house', '', 'ניסנית', '44', 'בית אריה')]);
   assert.equal(r[0].value, 'הפרחים 44, ניצני עוז');
+  assert.ok(!r.some(x => x.street === 'ניסנית'), 'autre rue au même numéro retirée');
   assert.ok(!r.some(x => /\//.test(x.name)));
 });

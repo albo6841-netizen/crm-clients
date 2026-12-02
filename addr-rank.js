@@ -17,6 +17,7 @@
     const cityKnown = p.city && list.some(x => sameCity(x.city, p.city));
     if (cityKnown) list = list.filter(x => !x.city || sameCity(x.city, p.city) || x.type === 'city');
     const streetOk = x => sameCity(x.street || (x.type === 'street' ? x.name : ''), p.street);
+    if (p.num) list = list.filter(x => !x.housenumber || streetOk(x));        // numéro tapé : pas les maisons d'une autre rue
     if (p.num) {
       const exact = list.filter(x => x.housenumber && String(x.housenumber) === p.num && streetOk(x));
       out.push(...exact);
