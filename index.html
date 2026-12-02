@@ -766,11 +766,18 @@ function render(){
   renderToast();
 }
 // Après un changement de données : redessine, sauf la liste en cours de recherche (on garde le curseur dans le champ)
+let _softWait=false;
 function softRender(){
   if(document.querySelector('form[data-dirty]')) return;    // saisie en cours (ex. פרטים חשבונאיים) : on n'efface rien
   const a=document.activeElement, id=a&&a.id;
   if(state.tab==='list' && id==='search') return refreshClientResults();
   if(state.tab==='money' && id==='moneySearch') return refreshMoneyLists();
+  // choix dans une liste ou saisie en cours (ex. choix du livreur) : la mise à jour attend la fin, sinon la liste se ferme
+  const app=document.getElementById('app');
+  if(a && app && app.contains(a) && a.matches && a.matches('select,input,textarea')){
+    if(!_softWait){ _softWait=true; a.addEventListener('blur', ()=>setTimeout(()=>{ _softWait=false; softRender(); }, 400), { once:true }); }
+    return;
+  }
   render();
 }
 function centered(inner){ return `<div style="min-height:60vh;display:flex;align-items:center;justify-content:center">${inner}</div>`; }
