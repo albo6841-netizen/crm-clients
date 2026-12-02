@@ -255,6 +255,7 @@
   .u-phead .u-avatar{width:60px;height:60px;font-size:26px}
   .u-actions{display:flex;gap:9px;margin:20px 0} .u-actions>*{flex:1}
   .u-pills{display:flex;gap:25px;border-bottom:1px solid #dbe3d7;overflow-x:auto;margin:20px 0}
+  .u-pills.u-kindtabs{display:none;margin:4px 0 14px}   /* téléphone seulement : passer de לקוחות à פוטנציאליים */
   .u-pills button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 0;color:#78897c;font:700 16px Assistant,sans-serif;white-space:nowrap;cursor:pointer}
   .u-pills button.on{color:#0d4d4d;border-color:#0d4d4d}
   .u-balance{background:#fcf0eb;border-radius:17px;padding:20px;margin:15px 0}
@@ -293,7 +294,7 @@
     .u-metric{padding:13px} .u-metric strong{font-size:23px} .u-metrics{gap:8px}
   }
   @media(max-width:620px){
-    .u-app{display:block} .u-side{display:none}
+    .u-app{display:block} .u-side{display:none} .u-pills.u-kindtabs{display:flex}
     .u-content{padding:23px 18px 105px}
     .u-header h1{font-size:29px} .u-header{gap:8px} .u-header .u-btn{padding:9px 11px;font-size:14px}
     .u-metrics{gap:7px} .u-metric{padding:12px 8px;border-radius:15px} .u-metric strong{font-size:19px}
@@ -793,7 +794,7 @@ function navActive(){
   return t;
 }
 function navButtons(mobile){
-  const a=navActive(), nRet=Returns.myActions(state.returns, meWho());   // retours qui attendent une action de moi
+  const a0=navActive(), a=(mobile && a0==='leads') ? 'list' : a0, nRet=Returns.myActions(state.returns, meWho());   // retours qui attendent une action de moi
   const nDir=state.isAdmin ? morningAbsent().absent.length : 0;   // clients Morning pas encore dans le CRM
   const badge=id=> id==='deliveries'&&nRet ? `<i class="u-nbadge" title="${nRet} חזרות מחכות לך">${nRet}</i>`
     : id==='mdir'&&nDir ? `<i class="u-nbadge" title="${nDir} לקוחות במורנינג שאינם ב-CRM">${nDir}</i>`
@@ -1001,6 +1002,10 @@ function screenClients(){
   return `${lead
       ? uHeader('מתעניינים שעוד לא הזמינו','לקוחות פוטנציאליים',`<button class="u-btn primary" data-newlead>＋ לקוח פוטנציאלי</button>`)
       : uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn primary" data-newclient>＋ לקוח חדש</button>`)}
+    <div class="u-pills u-kindtabs" role="tablist" aria-label="סוג לקוח">
+      <button role="tab" aria-selected="${!lead}" class="${lead?'':'on'}" data-nav="list">לקוחות</button>
+      <button role="tab" aria-selected="${lead}" class="${lead?'on':''}" data-nav="leads">לקוחות פוטנציאליים${state.stores.some(s=>s.lead)?' · '+state.stores.filter(s=>s.lead).length:''}</button>
+    </div>
     <input id="search" class="u-field" type="search" aria-label="חיפוש לקוחות" placeholder="חיפוש שם, עיר או טלפון" value="${esc(state.query)}" autocomplete="off">
     ${cities.length?`<div class="u-filters">${['',...cities].map(c=>`<button class="u-chip${(state.clientCity||'')===c?' on':''}" data-city="${esc(c)}">${c?esc(c):'הכל'}</button>`).join('')}</div>`:''}
     <div class="u-row"><span class="u-muted" id="clientCount">${clientCountText(list.length)}</span>
