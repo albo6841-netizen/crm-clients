@@ -115,6 +115,8 @@
   .datebox span{font-size:16px;font-weight:700}
   .chev{color:#9db1ae}
 
+  .trip-head .progress{margin-top:8px} .trip-count{font-size:22px;color:var(--g);white-space:nowrap}
+  .btns.quick{margin-top:12px;grid-template-columns:1.6fr 1fr} .btns.quick .btn{min-height:58px} .btns.quick .big{font-size:19px}
   .bigrem{font-size:40px;font-weight:800;line-height:1;color:var(--g)}
   .stops{padding:0}
   .stop{display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line2);background:none;width:100%;text-align:right;cursor:pointer;min-height:68px}
@@ -719,10 +721,14 @@ function screenTrip(r) {
       <p class="muted">${esc(addr(next)) || 'אין כתובת'}</p>
       ${next.instructions ? `<div class="note-box small" style="margin-top:10px">${esc(next.instructions)}</div>` : ''}
       <div class="btns">
-        ${nav ? `<a class="btn primary" href="${esc(nav)}" target="_blank" rel="noopener">${ic('nav')}ניווט</a>` : `<span class="btn" aria-disabled="true" style="opacity:.5">אין כתובת</span>`}
+        ${nav ? `<a class="btn" href="${esc(nav)}" target="_blank" rel="noopener">${ic('nav')}ניווט</a>` : `<span class="btn" aria-disabled="true" style="opacity:.5">אין כתובת</span>`}
         ${tel ? `<a class="btn" href="${esc(tel)}">${ic('phone')}התקשרות</a>` : `<span class="btn" aria-disabled="true" style="opacity:.5">${ic('phone')}אין טלפון</span>`}
       </div>
-      <button class="btn soft full" style="margin-top:10px" data-go="#/trip/${T.id}/stop/${next.id}">פרטי המשלוח ${ic('open')}</button>
+      <div class="btns quick">
+        <button class="btn primary big" data-act="deliver" data-stop="${next.id}">${ic('check')}נמסר</button>
+        <button class="btn danger" data-act="problem" data-stop="${next.id}">${ic('alert')}לא נמסר</button>
+      </div>
+      <button class="linkbtn" style="margin-top:12px" data-go="#/trip/${T.id}/stop/${next.id}">מסמכים, תמונות ופרטים ${ic('open', 'sm')}</button>
     </article>`; })()
     : `<article class="card hero done-card" style="margin-top:16px"><span class="logo" style="width:48px;height:48px;margin:0;background:var(--g2);color:var(--g)">${ic('check')}</span>
         <div><h2>${stops.length ? 'כל המשלוחים טופלו' : 'אין משלוחים במסלול'}</h2><p class="muted">${stops.length ? 'תודה! המשרד רואה את כל הסטטוסים.' : 'המשרד עדיין לא הוסיף עצירות.'}</p></div></article>`;
@@ -734,21 +740,19 @@ function screenTrip(r) {
       ${st === 'pending' ? (isNext ? `<span class="chip plain">הבא</span>` : '') : chip(st)}
     </button>`; }).join('');
   const dep = [T.start_addr ? 'יציאה: ' + T.start_addr + (T.start_time ? ' · ' + T.start_time : '') : '', T.end_addr ? 'סיום: ' + T.end_addr : ''].filter(Boolean).join(' · ');
-  return back + `<header><div class="kicker">${esc(dateLong(T.date))}${area ? ' · ' + esc(area) : ''}</div><h1>${esc(T.name || 'המסלול')}</h1>${dep ? `<p class="small muted" style="margin:6px 0 0">${esc(dep)}</p>` : ''}</header>
-    <section class="card" style="margin-top:12px" aria-label="התקדמות">
-      <div class="between"><div><span class="bigrem">${pr.remaining}</span> <span class="muted" style="font-weight:700">${pr.remaining === 1 ? 'משלוח נותר' : 'משלוחים נותרו'}</span></div>
-        <span class="small muted">${pr.done} מתוך ${pr.total} טופלו</span></div>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}"><i style="width:${pr.pct}%"></i></div>
-      ${pr.problems ? `<div class="meta" style="color:var(--red)"><span>${ic('alert', 'sm')}${pr.problems === 1 ? 'בעיה אחת דווחה' : pr.problems + ' בעיות דווחו'}</span></div>` : ''}
-    </section>
-    ${pr.remaining ? geoCardHtml() : ''}
+  return back + `<header class="trip-head"><div class="kicker">${esc(dateLong(T.date))}${area ? ' · ' + esc(area) : ''}</div>
+      <div class="between"><h1>${esc(T.name || 'המסלול')}</h1><b class="trip-count">${pr.done}/${pr.total}</b></div>
+      <div class="progress" role="progressbar" aria-label="${pr.done} מתוך ${pr.total} טופלו" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}"><i style="width:${pr.pct}%"></i></div>
+      ${pr.problems ? `<div class="meta" style="color:var(--red)"><span>${ic('alert', 'sm')}${pr.problems === 1 ? 'בעיה אחת דווחה' : pr.problems + ' בעיות דווחו'}</span></div>` : ''}</header>
     ${nextCard}
     <div class="seg" role="tablist" aria-label="תצוגה">
       <button role="tab" aria-selected="${S.tripMode === 'list'}" class="${S.tripMode === 'list' ? 'on' : ''}" data-act="mode" data-mode="list">${ic('list', 'sm')}רשימה</button>
       <button role="tab" aria-selected="${S.tripMode === 'map'}" class="${S.tripMode === 'map' ? 'on' : ''}" data-act="mode" data-mode="map">${ic('map', 'sm')}מפה</button>
     </div>
     ${S.tripMode === 'map' ? `<div id="tripMap" aria-label="מפת העצירות"></div><p class="hint">המיקומים לפי הכתובות במערכת. אין כאן זמני הגעה משוערים.</p>`
-      : `<div class="card stops" aria-label="כל העצירות">${list || '<p class="muted" style="padding:16px">אין עצירות</p>'}</div>`}`;
+      : `<div class="card stops" aria-label="כל העצירות">${list || '<p class="muted" style="padding:16px">אין עצירות</p>'}</div>`}
+    ${pr.remaining ? geoCardHtml() : ''}
+    ${dep ? `<p class="hint" style="text-align:center">${esc(dep)}</p>` : ''}`;
 }
 function drawMap() {
   const el = $('#tripMap'); if (!el || !S.trip) return;
@@ -923,7 +927,7 @@ function deliverSheet(s) {
       <div class="between"><span>תוצאה</span>${chip('delivered')}</div>
       <div class="between" style="margin-top:12px"><span>הוכחת מסירה</span>${proofSummary(s)}</div>
     </div>
-    ${got || pend ? '' : `<div class="msg warn">${ic('camera')}<span>עוד לא צורפה תמונה של התעודה החתומה. אפשר לצלם לפני האישור.</span></div>`}
+    ${got || pend ? '' : `<div class="msg warn">${ic('camera')}<span>עוד לא צורפה תמונה של התעודה החתומה.</span></div><button class="btn full" style="margin-top:8px" data-snap>${ic('camera')}צילום התעודה החתומה</button>`}
     ${pend ? `<div class="msg warn">${ic('upload')}<span>${pend === 1 ? 'תמונה אחת עוד לא התקבלה' : pend + ' תמונות עוד לא התקבלו'}. היא תמשיך להישלח גם אחרי האישור.</span></div>` : ''}
     <div id="payBox"></div>
     <label class="lbl" for="dNote">הערה <span class="muted">(לא חובה)</span></label>
@@ -933,6 +937,7 @@ function deliverSheet(s) {
     <button class="btn full" style="margin-top:10px" data-back>חזרה לבדיקה</button>
     <p class="hint" style="text-align:center">אחרי האישור לא ניתן לשנות. מסירה אינה תשלום ואינה משנה את היתרה במורנינג.</p>`);
   const pay = payBlock(sh, s);
+  const snap = sh.q('[data-snap]'); if (snap) snap.onclick = () => { sh.close(); photoSheet(s); };
   sh.q('[data-back]').onclick = () => sh.close();
   sh.q('[data-ok]').onclick = () => submitStatus(sh, s, 'delivered', sh.q('#dNote').value, pay);
 }
@@ -1568,7 +1573,7 @@ document.addEventListener('click', async e => {
   if (act === 'geo-stop') return geoStop('stopped');
   if (act === 'mode') { S.tripMode = a.dataset.mode; return render(); }
   if (act === 'logout') { if ((S.queue.length || S.sigs.length) && !confirm('יש תמונות או חתימות שעוד לא התקבלו. להתנתק בכל זאת?')) return; await sb.auth.signOut(); return; }
-  const s = stopOf(r);
+  const s = stopOf(r) || (a.dataset.stop && S.trip ? S.trip.stops.find(x => x.id === a.dataset.stop) : null);
   if (act === 'deliver' && s) return deliverSheet(s);
   if (act === 'problem' && s) return problemSheet(s);
   if (act === 'photo' && s) return photoSheet(s);
