@@ -2193,9 +2193,9 @@ function newDayModal(kind){
   // picked = villes choisies (plusieurs possibles) ; extra = lieux ajoutés un par un par leur nom, de n'importe quelle ville
   const picked=new Set(), extra=new Set(), unchecked=new Set();
   const okLabel=isDl?'יצירת מסלול משלוחים':'יצירת יום';
-  const sh=trSheet(isDl?'מסלול משלוחים חדש':'תכנון יום חדש', `<p class="tr-muted" style="margin:8px 0 0">${isDl?'מסלול לנהג, נפרד מהמסלולים של הסוכן. בוחרים ערים, ואפשר להוסיף גם לקוחות לפי שם.':'בוחרים ערים, ואפשר להוסיף גם לקוחות לפי שם.'}</p>
+  const sh=trSheet(isDl?'מסלול משלוחים חדש':'תכנון יום חדש', `<p class="tr-muted" style="margin:8px 0 0">${isDl?'מסלול לנהג, נפרד מהמסלולים של הסוכן. מוסיפים את הלקוחות לפי שם.':'בוחרים ערים, ואפשר להוסיף גם לקוחות לפי שם.'}</p>
     <label for="trDate">תאריך</label><input id="trDate" type="date" value="${todayStr()}">
-    <label>${isDl?'ערי המשלוחים':'ערי הביקורים'} <span class="tr-muted" style="font-weight:400">· אפשר לבחור כמה ערים</span></label><div class="tr-chips" id="trCities"></div>
+    <div${isDl?' hidden':''}><label>ערי הביקורים <span class="tr-muted" style="font-weight:400">· אפשר לבחור כמה ערים</span></label><div class="tr-chips" id="trCities"></div></div>${/* משלוחים : pas de villes, on ajoute les clients par nom */''}
     <label for="trFind">הוספת לקוח או סניף לפי שם</label>
     <input id="trFind" type="search" placeholder="מקלידים שם לקוח או סניף, מכל עיר" autocomplete="off" enterkeyhint="search">
     <div id="trHits" class="tr-hits"></div>
