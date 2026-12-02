@@ -2847,9 +2847,11 @@ function screenDeliveryTrip(t){
   const cxBlock = cancelled.length ? `<div class="dl-rmblock cx"><h4>${dlIc('block')} בוטלו בדחיפות (${cancelled.length})</h4>${cancelled.map(s=>`<div class="dl-rmrow"><div class="tr-grow"><s>${esc(stopName(s))}</s><div class="tr-muted">בוטלה ${esc(dlDateTime(s.cancelledAt))} · נשמרת בהיסטוריה</div></div></div>`).join('')}</div>` : '';
   const pending=ordered.filter(s=>!Delivery.isDone(dlRow(s)));
   const notes=state.dnotes.filter(n=>n.trip_id===t.id), last=notes[notes.length-1];
-  const notifLine = !pub ? '' : !last ? `<div class="dl-note muted">${dlIc('sms')}<span>לא נשלחה הודעה לנהג.</span><button class="u-link" data-dl-notify="${t.id}">שליחת הודעה</button></div>`
+  // Pas de service SMS : on n'affiche pas d'erreur, on propose l'envoi du lien par WhatsApp (gratuit)
+  const waNote=`<div class="dl-note muted">${dlIc('link')}<span>שולחים לנהג קישור למסלול בוואטסאפ.</span><button class="u-link" data-dl-linknew="${t.id}">יצירת קישור ושליחה</button></div>`;
+  const notifLine = !pub ? '' : (!last || last.status==='not_configured') ? waNote
     : last.status==='sent' ? `<div class="dl-note ok">${dlIc('check')}<span>הודעת SMS נשלחה ${esc(dlDateTime(last.created_at))}</span><button class="u-link" data-dl-notify="${t.id}">שליחה חוזרת</button></div>`
-    : `<div class="dl-note warn">${dlIc('alert')}<span>${last.status==='not_configured'?'ההודעה לא נשלחה: שירות ה-SMS עוד לא הוגדר.':'שליחת ההודעה נכשלה ('+esc(dlDateTime(last.created_at))+').'} המסלול זמין לנהג במרחב הנהגים.</span><button class="u-link" data-dl-notify="${t.id}">ניסיון חוזר</button></div>`;
+    : `<div class="dl-note warn">${dlIc('alert')}<span>שליחת ה-SMS נכשלה (${esc(dlDateTime(last.created_at))}). אפשר לשלוח קישור בוואטסאפ.</span><button class="u-link" data-dl-linknew="${t.id}">יצירת קישור ושליחה</button></div>`;
   const others=state.drivers.filter(x=>x.active && x.id!==t.driverId);
   const card=`<section class="tr-card dl-card">
     <div class="tr-row"><span class="dl-chip ${pub?'ok':'draft'}">${dlIc(pub?'send':'draft')}${pub?'נשלח לנהג':'טיוטה'}</span>
@@ -3313,7 +3315,7 @@ async function notifyTrip(tripId, quiet){
   await loadDelivery(); render();
   if(quiet) return r;
   if(!r.ok) flash('ההודעה לא נשלחה: '+drvErr(r));
-  else flash(r.status==='sent'?'הודעת SMS נשלחה לנהג':r.status==='not_configured'?'המסלול זמין לנהג · שירות ה-SMS עוד לא הוגדר':'המסלול זמין לנהג · שליחת ה-SMS נכשלה');
+  else flash(r.status==='sent'?'הודעת SMS נשלחה לנהג':r.status==='not_configured'?'המסלול נשלח לנהג · שולחים לו את הקישור בוואטסאפ':'המסלול זמין לנהג · שליחת ה-SMS נכשלה');
   return r;
 }
 async function publishTrip(id){
@@ -3326,7 +3328,7 @@ async function publishTrip(id){
   if(error){ console.error(error); await dlReloadAll(); return dlConflictSheet(t.id, dlPubCode(error)); }
   await dlReloadAll();
   const r=await notifyTrip(t.id, true);
-  flash(!r.ok ? 'המסלול נשלח לנהג · ההודעה לא נשלחה ('+drvErr(r)+')' : r.status==='sent' ? 'המסלול נשלח לנהג · הודעת SMS יצאה' : r.status==='not_configured' ? 'המסלול זמין לנהג · שירות ה-SMS עוד לא הוגדר' : 'המסלול זמין לנהג · שליחת ה-SMS נכשלה');
+  flash(!r.ok ? 'המסלול נשלח לנהג · ההודעה לא נשלחה ('+drvErr(r)+')' : r.status==='sent' ? 'המסלול נשלח לנהג · הודעת SMS יצאה' : r.status==='not_configured' ? 'המסלול נשלח לנהג · שולחים לו את הקישור בוואטסאפ' : 'המסלול זמין לנהג · שליחת ה-SMS נכשלה');
 }
 async function unpublishTrip(id){
   const t=state.trips.find(x=>x.id===id); if(!t) return;
