@@ -961,12 +961,13 @@ function addTaskSheet(preset){
    לקוחות — la liste : recherche, villes, « יתרה פתוחה בלבד »
    ========================================================================== */
 function cityKey(s){ return ((s.city||'').trim()) || 'ללא יישוב'; }
-function clientCities(){ return [...new Set(state.stores.map(s=>(s.city||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')); }
+// villes tirées des fiches ; ofView = seulement celles de l'écran affiché (לקוחות ou לקוחות פוטנציאליים)
+function clientCities(ofView){ return [...new Set(state.stores.filter(s=>!ofView || !!s.lead===isLeadView()).map(s=>(s.city||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')); }
 function clientMatches(s){
   if(state.clientCity && (s.city||'').trim()!==state.clientCity) return false;
   if(state.clientKind==='lead' && !s.lead) return false;
   if(state.clientKind==='client' && s.lead) return false;
-  if(state.debtOnly && !(debtDue(s.id)>0)) return false;
+  if(state.debtOnly && state.clientKind!=='lead' && !(debtDue(s.id)>0)) return false;
   const q=(state.query||'').trim().toLowerCase(); if(!q) return true;
   const digits=q.replace(/\D/g,'');
   if([s.name,s.city,s.street,s.contact].some(v=>(v||'').toLowerCase().includes(q))) return true;
@@ -994,20 +995,22 @@ const isLeadView = () => state.clientKind==='lead';
 const kindTotal = () => state.stores.filter(s=>!!s.lead===isLeadView()).length;
 function clientCountText(n){ const t=kindTotal(); return n===t ? bizWord(n) : n+' מתוך '+t+(isLeadView()?' לקוחות פוטנציאליים':' לקוחות'); }
 function screenClients(){
+  const cities=clientCities(true);
+  if(state.clientCity && !cities.includes(state.clientCity)) state.clientCity='';   // ville d'un autre écran
   const list=clientList(), lead=isLeadView();
   return `${lead
       ? uHeader('מתעניינים שעוד לא הזמינו','לקוחות פוטנציאליים',`<button class="u-btn primary" data-newlead>＋ לקוח פוטנציאלי</button>`)
       : uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn primary" data-newclient>＋ לקוח חדש</button>`)}
     <input id="search" class="u-field" type="search" aria-label="חיפוש לקוחות" placeholder="חיפוש שם, עיר או טלפון" value="${esc(state.query)}" autocomplete="off">
-    <div class="u-filters">${['',...clientCities()].map(c=>`<button class="u-chip${(state.clientCity||'')===c?' on':''}" data-city="${esc(c)}">${c?esc(c):'הכל'}</button>`).join('')}</div>
+    ${cities.length?`<div class="u-filters">${['',...cities].map(c=>`<button class="u-chip${(state.clientCity||'')===c?' on':''}" data-city="${esc(c)}">${c?esc(c):'הכל'}</button>`).join('')}</div>`:''}
     <div class="u-row"><span class="u-muted" id="clientCount">${clientCountText(list.length)}</span>
-      <button class="u-btn ${state.debtOnly?'primary':'ghost'}" data-debtonly aria-pressed="${state.debtOnly?'true':'false'}">יתרה פתוחה בלבד</button></div>
-    <div id="clientResults" class="u-card pad0">${state.debtOnly&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">'+(kindTotal()?'לא נמצאו לקוחות תואמים':lead?'עדיין אין לקוחות פוטנציאליים — מוסיפים את הראשון בכפתור למעלה':'עדיין אין לקוחות — מוסיפים את הראשון בכפתור למעלה')+'</div>'}</div>`;
+      ${lead?'':`<button class="u-btn ${state.debtOnly?'primary':'ghost'}" data-debtonly aria-pressed="${state.debtOnly?'true':'false'}">יתרה פתוחה בלבד</button>`}</div>
+    <div id="clientResults" class="u-card pad0">${state.debtOnly&&!isLeadView()&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">'+(kindTotal()?'לא נמצאו לקוחות תואמים':lead?'עדיין אין לקוחות פוטנציאליים — מוסיפים את הראשון בכפתור למעלה':'עדיין אין לקוחות — מוסיפים את הראשון בכפתור למעלה')+'</div>'}</div>`;
 }
 function refreshClientResults(){
   const box=$('#clientResults'); if(!box){ render(); return; }
   const list=clientList();
-  box.innerHTML=state.debtOnly&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">לא נמצאו לקוחות תואמים</div>';
+  box.innerHTML=state.debtOnly&&!isLeadView()&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">לא נמצאו לקוחות תואמים</div>';
   const n=$('#clientCount'); if(n) n.textContent=clientCountText(list.length);
   bindOpen();
 }
