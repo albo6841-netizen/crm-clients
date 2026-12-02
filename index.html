@@ -4756,7 +4756,7 @@ sb.auth.getSession().then(({data})=>{
 window.matchMedia('(min-width:900px)').addEventListener('change',render);
 // Champs date : affichage « jj/mm/aaaa » par-dessus le champ natif (le calendrier du téléphone reste)
 (function(){
-  const fmt=v=>{ const m=/^(d{4})-(d{2})-(d{2})$/.exec(v||''); return m?m[3]+'/'+m[2]+'/'+m[1]:''; };
+  const fmt=v=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||''); return m?m[3]+'/'+m[2]+'/'+m[1]:''; };
   const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
   function enh(inp){
     if(inp.dataset.dmy) return; inp.dataset.dmy='1';
