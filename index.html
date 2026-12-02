@@ -4566,6 +4566,7 @@ function morningAbsent(){
   const customers=state.stores.map(s=>({ id:s.id, tax_id:s.taxId }));
   const { links }=Ledger.matchClients(customers, state.mdir.map(d=>({ id:d.morning_id, taxId:d.tax_id })));
   const linked=new Set(links.map(l=>l.morning.id));
+  state.stores.forEach(s=>{ if(s.morningId) linked.add(s.morningId); });   // importés automatiquement (même sans ח.פ)
   const all=state.mdir.filter(d=>!linked.has(d.morning_id));
   return { absent:all.filter(d=>!d.hidden_at), hidden:all.filter(d=>d.hidden_at) };
 }
