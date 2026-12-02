@@ -131,6 +131,11 @@
   .u-sidefoot button,.u-mobfoot button{background:none;border:0;color:inherit;padding:0;font:600 12.5px Assistant,sans-serif;cursor:pointer;text-decoration:underline}
   .u-content{padding:34px 38px 80px;min-width:0}
   .u-mnav,.u-mtop,.u-scrim,.u-menuclose{display:none}
+  /* dates toujours affichées jour/mois/année (le champ natif suit la langue du navigateur) */
+  .dmy-wrap{position:relative;display:block}
+  input.dmy{color:transparent} input.dmy::-webkit-datetime-edit{color:transparent}
+  .dmy-txt{position:absolute;top:0;bottom:0;display:flex;align-items:center;pointer-events:none;color:inherit;font:inherit;white-space:nowrap}
+  .dmy-txt.empty{color:#8a9a97}
   .u-mobfoot{display:none}
   .u-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:0;border-radius:12px;padding:10px 15px;background:#e6efee;color:#0d4d4d;font:700 16px Assistant,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
   .u-btn:hover{filter:brightness(.96);color:#0d4d4d} .u-btn.primary:hover{color:#fff}
@@ -4749,6 +4754,29 @@ sb.auth.getSession().then(({data})=>{
 });
 
 window.matchMedia('(min-width:900px)').addEventListener('change',render);
+// Champs date : affichage « jj/mm/aaaa » par-dessus le champ natif (le calendrier du téléphone reste)
+(function(){
+  const fmt=v=>{ const m=/^(d{4})-(d{2})-(d{2})$/.exec(v||''); return m?m[3]+'/'+m[2]+'/'+m[1]:''; };
+  const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  function enh(inp){
+    if(inp.dataset.dmy) return; inp.dataset.dmy='1';
+    const cs=getComputedStyle(inp), w=document.createElement('span'), o=document.createElement('span');
+    w.className='dmy-wrap'; o.className='dmy-txt'; o.setAttribute('aria-hidden','true');
+    inp.parentNode.insertBefore(w,inp); w.appendChild(inp); w.appendChild(o); inp.classList.add('dmy');
+    const rtl=cs.direction==='rtl';
+    Object.assign(o.style, rtl?{ right:cs.paddingRight, left:'40px', justifyContent:'flex-start', direction:'ltr' }:{ left:cs.paddingLeft, right:'40px', justifyContent:'flex-start', direction:'ltr' });
+    if(rtl) o.style.justifyContent='flex-end';
+    o.style.fontSize=cs.fontSize; o.style.color=cs.color;
+    const up=()=>{ const v=desc.get.call(inp); o.textContent=fmt(v)||'יום / חודש / שנה'; o.classList.toggle('empty',!v); };
+    Object.defineProperty(inp,'value',{ configurable:true, get(){ return desc.get.call(this); }, set(v){ desc.set.call(this,v); up(); } });
+    inp.addEventListener('input',up); inp.addEventListener('change',up);
+    inp.addEventListener('click',()=>{ try{ inp.showPicker && inp.showPicker(); }catch(e){} });   // ouvre le calendrier
+    up();
+  }
+  const scan=n=>{ if(n.nodeType!==1) return; if(n.matches('input[type=date]')) enh(n); n.querySelectorAll('input[type=date]').forEach(enh); };
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(scan))).observe(document.body,{ childList:true, subtree:true });
+  scan(document.body);
+})();
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && state.menuOpen){ state.menuOpen=false; render(); const m=document.querySelector('[data-menu]'); if(m) m.focus(); } });
 render();
 </script>
