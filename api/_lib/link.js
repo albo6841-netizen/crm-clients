@@ -14,7 +14,7 @@ function fromDbError(e) {
   const m = String((e && e.message) || '');
   const k = (/link_(invalid|revoked|expired|inactive)/.exec(m) || [])[1];
   if (k) return LINK_ERRORS[k];
-  for (const code of ['not_found', 'bad_status', 'note_required', 'already_validated', 'bad_path', 'file_missing', 'stop_unavailable', 'bad_position', 'stale_position']) if (m.includes(code)) return [code === 'not_found' ? 403 : 409, code];
+  for (const code of ['not_found', 'bad_status', 'note_required', 'already_validated', 'bad_path', 'file_missing', 'stop_unavailable', 'bad_position', 'stale_position', 'payment_required', 'amount_required', 'photo_required', 'bad_payment']) if (m.includes(code)) return [code === 'not_found' ? 403 : 409, code];
   return null;
 }
 // photo envoyée en « data:image/jpeg;base64,… »
@@ -60,7 +60,11 @@ function linkHandler({ env, store, log = console.error, now = () => new Date() }
       }
       if (action === 'status') {
         if (!UUID_RE.test(String(b.task_id || ''))) return fail(400, 'bad_request');
-        const data = await store.rpc('link_set_status', { p_hash: hash, p_task: b.task_id, p_status: b.status, p_note: b.note == null ? null : String(b.note) });
+        const args = { p_hash: hash, p_task: b.task_id, p_status: b.status, p_note: b.note == null ? null : String(b.note) };
+        if (b.pay_method != null) Object.assign(args, {   // paiement encaissé (02/12/2026) ; contrôlé par la base
+          p_pay_method: String(b.pay_method), p_pay_amount: b.pay_amount == null || b.pay_amount === '' ? null : Number(b.pay_amount),
+          p_pay_photo: b.pay_photo == null ? null : String(b.pay_photo) });
+        const data = await store.rpc('link_set_status', args);
         return send(200, { ok: true, result: data });
       }
       if (action === 'urls') {

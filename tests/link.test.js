@@ -78,6 +78,19 @@ test('lien : arrêt annulé ou pas encore publié → refus clair', async () => 
   const r = await call(s, { action: 'status', task_id: TASK, status: 'delivered' });
   assert.equal(r.statusCode, 409); assert.equal(r.body.error, 'stop_unavailable');
 });
+test('lien : paiement transmis à la base (espèces, chèque) ; refus de la base → code lisible', async () => {
+  const s = store();
+  assert.equal((await call(s, { action: 'status', task_id: TASK, status: 'delivered', pay_method: 'cash', pay_amount: 850 })).statusCode, 200);
+  assert.deepEqual(s.calls.at(-1)[1], { p_hash: H, p_task: TASK, p_status: 'delivered', p_note: null, p_pay_method: 'cash', p_pay_amount: 850, p_pay_photo: null });
+  const photo = TRIP + '/' + TASK + '/' + ID + '.jpg';
+  await call(s, { action: 'status', task_id: TASK, status: 'partial', note: 'חסר ארגז', pay_method: 'cheque', pay_photo: photo });
+  assert.deepEqual(s.calls.at(-1)[1], { p_hash: H, p_task: TASK, p_status: 'partial', p_note: 'חסר ארגז', p_pay_method: 'cheque', p_pay_amount: null, p_pay_photo: photo });
+  await call(s, { action: 'status', task_id: TASK, status: 'absent', note: 'סגור' });
+  assert.deepEqual(Object.keys(s.calls.at(-1)[1]).sort(), ['p_hash', 'p_note', 'p_status', 'p_task'], 'sans réponse : ancienne forme');
+  const r = await call(store('ok', { async rpc(n) { if (n === 'link_set_status') throw new Error('POST rpc/link_set_status : 400 {"message":"photo_required"}'); } }),
+    { action: 'status', task_id: TASK, status: 'delivered', pay_method: 'cheque' });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, 'photo_required');
+});
 test('lien : position (nombres vérifiés) et arrêt du partage', async () => {
   const s = store();
   const ok = await call(s, { action: 'position', lat: 32.33, lng: 34.85, accuracy: 18, captured_at: '2026-11-01T10:00:00Z' });

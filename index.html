@@ -215,6 +215,7 @@
   .zone{border-radius:24px;padding:18px 18px 6px;margin:18px 0}
   .zone.vis{background:#f2f7f6;border:1px solid #d5e5e2}
   .zone.dl{background:#fcf6ea;border:1px solid #efdcb8}
+  .dl-pay{background:#fff7e6;border:1px solid #efdcb8;border-radius:12px;padding:10px 12px;margin:8px 0;color:#5b4210}
   .zone-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .zone-tag{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font:800 17px Assistant,sans-serif;color:#fff}
   .zone.vis .zone-tag{background:#0d4d4d} .zone.dl .zone-tag{background:#8a5a12}
@@ -554,7 +555,10 @@ const TASK_BLANK = { title:'', type:'other', customerId:'', city:'', dueDate:'',
 function rowToTask(r){ return { id:r.id, title:r.title||'', type:r.type||'other', customerId:r.customer_id||'', city:r.city||'', dueDate:r.due_date||'', done:!!r.done, doneAt:r.done_at||'', tripId:r.trip_id||'',
   position:(r.position==null?null:r.position), skipped:!!r.skipped, skipReason:r.skip_reason||'', visitNote:r.visit_note||'', createdAt:r.created_at||'',
   deliveryStatus:r.delivery_status||'', deliveryNote:r.delivery_note||'', deliveredAt:r.delivered_at||'', deliveredBy:r.delivered_by||'', deliveryInstructions:r.delivery_instructions||'', problemResolvedAt:r.problem_resolved_at||'',
-  branchId:r.branch_id||'', lockedPosition:r.locked_position||0, receiveUntil:r.receive_until||'', removalPending:!!r.removal_pending, cancelledAt:r.cancelled_at||'' }; }
+  branchId:r.branch_id||'', lockedPosition:r.locked_position||0, receiveUntil:r.receive_until||'', removalPending:!!r.removal_pending, cancelledAt:r.cancelled_at||'',
+  paymentMethod:r.payment_method||'', paymentAmount:r.payment_amount==null?null:+r.payment_amount, paymentPhoto:r.payment_photo||'' }; }
+// Paiement encaissé par le livreur (02/12/2026) : texte court, '' si pas de réponse
+function dlPayText(s){ const m=s.paymentMethod; return !m?'' : m==='none'?'ללא תשלום' : m==='cash'?'מזומן'+(s.paymentAmount?' '+money(s.paymentAmount):'') : 'צ׳ק'; }
 function taskToRow(t){ return { id:t.id, title:t.title, type:t.type||'other', customer_id:t.customerId||null, city:t.city||null, due_date:(t.dueDate&&t.dueDate.trim())?t.dueDate:null, done:!!t.done, done_at:t.done?(t.doneAt||new Date().toISOString()):null, trip_id:t.tripId||null,
   position:(t.position==null?null:t.position), skipped:!!t.skipped, skip_reason:t.skipReason||null, visit_note:t.visitNote||null,
   ...(t.branchId?{ branch_id:t.branchId }:{}) }; }   // succursale : envoyée seulement si l'arrêt en vise une
@@ -2847,7 +2851,11 @@ function screenDeliveryTrip(t){
       <div class="u-metric"><span>שעת סיום</span><strong>—</strong><span class="mini">לא חושבה · אין חישוב נסיעה בכבישים</span></div>
     </div>
     <div class="tr-progress" aria-label="${pr.done} מתוך ${pr.total} טופלו"><i style="width:${pr.pct}%"></i></div>
-    <p class="tr-muted dl-small">${pr.done} מתוך ${pr.total} טופלו · ${pr.delivered} נמסרו. מסירה אינה תשלום ואינה משנה את היתרות במורנינג.</p>`;
+    <p class="tr-muted dl-small">${pr.done} מתוך ${pr.total} טופלו · ${pr.delivered} נמסרו. מסירה אינה תשלום ואינה משנה את היתרות במורנינג.</p>
+    ${(()=>{ const cash=ordered.filter(x=>x.paymentMethod==='cash'), chq=ordered.filter(x=>x.paymentMethod==='cheque'), none=ordered.filter(x=>x.paymentMethod==='none').length;
+      if(!cash.length && !chq.length && !none) return '';
+      const sum=cash.reduce((a,x)=>a+(x.paymentAmount||0),0);
+      return `<div class="dl-pay"><b>💰 נגבה ע״י הנהג:</b> מזומן ${money(sum)}${cash.length?' ('+cash.length+')':''} · ${chq.length===1?'צ׳ק אחד':chq.length+' צ׳קים'}${none?' · '+none+' ללא תשלום':''}</div>`; })()}`;
   // départ et arrivée
   const geoLine=(addr,gps,empty)=> !addr ? `<div class="dl-geo">${empty}</div>`
     : parseLL(gps) ? `<div class="dl-geo ok">${dlIc('check')}המיקום נקבע מהרשימה</div>`
@@ -2862,7 +2870,7 @@ function screenDeliveryTrip(t){
     </div></section>`;
   // liste des arrêts, avec l'ordre manuel
   const list = ordered.map((s,i)=>{ const st=s.deliveryStatus||'pending', handled=Delivery.isDone(dlRow(s)), isFixed=fixed.has(i);
-    const np=state.dproofs.filter(p=>p.task_id===s.id).length, nd=state.ddocs.filter(x=>x.task_id===s.id).length, ns=state.dsigs.filter(g=>g.task_id===s.id).length;
+    const np=state.dproofs.filter(p=>p.task_id===s.id && p.storage_path!==s.paymentPhoto).length, nd=state.ddocs.filter(x=>x.task_id===s.id).length, ns=state.dsigs.filter(g=>g.task_id===s.id).length;
     const firstB=handled?null:RoutePlan.firstBlock(plan,s.id);
     return `<div class="dl-stopwrap${handled?' done':''}" data-drag-row="${s.id}"><div class="dl-stoprow">${dragGrip(s, handled, s.lockedPosition&&isFixed?i+1:0)}<button class="dl-stop" data-dl-stop="${s.id}">
       <span class="tr-num" aria-hidden="true">${i+1}</span>
@@ -2870,7 +2878,7 @@ function screenDeliveryTrip(t){
         <span class="tr-muted" style="display:block">${esc(stopAddress(s))}</span>
         ${(s.lockedPosition&&!handled)||s.receiveUntil||(pub&&dr.v&&dr.added.includes(s.id))?`<span class="dl-tags">${pub&&dr.v&&dr.added.includes(s.id)?`<span class="dl-chip warnc">${dlIc('draft')}חדש · עוד לא פורסם</span>`:''}${s.lockedPosition&&!handled?`<span class="dl-chip muted">${dlIc('lock')}נעול במקום ${i+1}</span>`:''}${s.receiveUntil?`<span class="dl-chip warnc">${dlIc('clock')}קבלה עד ${esc(s.receiveUntil)}</span>`:''}</span>`:''}
         <span class="dl-meta">${s.deliveredAt?`<span>${dlIc('clock')}${esc(dlTime(s.deliveredAt))}</span>`:''}
-          <span>${dlIc('camera')}${np?(np===1?'תמונה אחת':np+' תמונות'):'אין תמונה'}</span>${s.problemResolvedAt?`<span>${dlIc('check')}הבעיה טופלה</span>`:''}${nd?`<span>${dlIc('file')}${nd===1?'תעודה אחת':nd+' תעודות'}</span>`:''}${ns?`<span>${dlIc('draft')}${ns===1?'חתימה אחת':ns+' חתימות'}</span>`:''}${s.deliveryInstructions?`<span>הנחיות ✓</span>`:''}</span>
+          <span>${dlIc('camera')}${np?(np===1?'תמונה אחת':np+' תמונות'):'אין תמונה'}</span>${s.paymentMethod?`<span>💰 ${esc(dlPayText(s))}</span>`:''}${s.problemResolvedAt?`<span>${dlIc('check')}הבעיה טופלה</span>`:''}${nd?`<span>${dlIc('file')}${nd===1?'תעודה אחת':nd+' תעודות'}</span>`:''}${ns?`<span>${dlIc('draft')}${ns===1?'חתימה אחת':ns+' חתימות'}</span>`:''}${s.deliveryInstructions?`<span>הנחיות ✓</span>`:''}</span>
         ${s.deliveryNote?`<span class="tr-muted" style="display:block;margin-top:3px">„${esc(s.deliveryNote)}”</span>`:''}</span>
     </button><button class="dl-more" data-dl-more="${s.id}" aria-label="פעולות נוספות: ${esc(stopName(s))}" title="פעולות נוספות">⋯</button></div>
     ${handled?'':`<div class="dl-tools">
@@ -3320,7 +3328,8 @@ async function resolveProblem(id){
 async function deliveryStopSheet(id){
   const s=state.tasks.find(x=>x.id===id); if(!s) return;
   const c=stopCustomer(s), st=s.deliveryStatus||'pending', row=dlRow(s);
-  const proofs=state.dproofs.filter(p=>p.task_id===id);
+  const proofs=state.dproofs.filter(p=>p.task_id===id && p.storage_path!==s.paymentPhoto);
+  const chq=s.paymentPhoto?state.dproofs.find(p=>p.storage_path===s.paymentPhoto):null;
   const linked=new Set(state.ddocs.filter(d=>d.task_id===id).map(d=>d.morning_id));
   // seulement les factures OUVERTES de CE client (même règle que כספים : Ledger.openInvoices — non payée, reste ≥ 1 ₪) ;
   // un document déjà joint reste affiché (coché) même s'il est fermé, pour pouvoir le retirer
@@ -3343,6 +3352,7 @@ async function deliveryStopSheet(id){
       ${s.deliveryNote?`<div class="dl-quote">${esc(s.deliveryNote)}</div>`:''}
       ${Delivery.openProblem(row)?`<button class="tr-btn tr-full" style="margin-top:10px" data-resolve>${dlIc('check')}סימון הבעיה כטופלה</button>`:''}
       ${s.problemResolvedAt?`<div class="tr-muted" style="margin-top:6px">${dlIc('check')} טופל ${esc(dlDateTime(s.problemResolvedAt))}</div>`:''}
+      ${s.paymentMethod?`<div class="dl-pay" style="margin-top:10px"><b>💰 תשלום:</b> ${esc(dlPayText(s))}${s.paymentMethod==='cheque'?(chq?`<div class="dl-thumbs" style="margin-top:6px"><button class="dl-thumb" data-proof="${esc(chq.storage_path)}" aria-label="פתיחת צילום הצ׳ק"></button></div>`:'<div class="tr-muted">צילום הצ׳ק עוד בדרך מהטלפון של הנהג.</div>'):''}</div>`:''}
       ${st!=='pending'?`<button class="u-link" style="margin-top:6px;padding:0" data-reopen>פתיחה מחדש (הנהג יוכל לאשר שוב)</button>`:''}</div>
     <label>תעודות חתומות שהתקבלו</label>
     ${proofs.length?`<div class="dl-thumbs">${proofs.map(p=>`<button class="dl-thumb" data-proof="${esc(p.storage_path)}" aria-label="פתיחת התמונה"></button>`).join('')}</div>
@@ -3387,14 +3397,15 @@ async function deliveryStopSheet(id){
   sh.el.querySelector('.tr-sheet').classList.add('dl-wide');
   sh.q('[data-sheet-rm]').onclick=()=>{ sh.close(); removeStopSheet(id); };
   // miniatures : liens temporaires vérifiés par la base
-  if(proofs.length){
-    const { data } = await sb.storage.from('delivery-proofs').createSignedUrls(proofs.map(p=>p.storage_path), 600).catch(()=>({data:null}));
+  const thumbs=proofs.concat(chq?[chq]:[]);   // + photo du chèque
+  if(thumbs.length){
+    const { data } = await sb.storage.from('delivery-proofs').createSignedUrls(thumbs.map(p=>p.storage_path), 600).catch(()=>({data:null}));
     (data||[]).forEach(x=>{ const b=sh.el.querySelector(`[data-proof="${CSS.escape(x.path||'')}"]`); if(b&&x.signedUrl){ b.style.backgroundImage='url('+x.signedUrl+')'; b.onclick=()=>window.open(x.signedUrl,'_blank','noopener'); } });
   }
   const res=sh.q('[data-resolve]'); if(res) res.onclick=async()=>{ await resolveProblem(id); sh.close(); };
   const reo=sh.q('[data-reopen]'); if(reo) reo.onclick=async()=>{
     if(!(await dlConfirm('פתיחה מחדש', 'הסטטוס יימחק והנהג יוכל לאשר את המשלוח שוב. התמונות שהתקבלו נשמרות.', 'פתיחה מחדש'))) return;
-    if(await updateTask(id,{ delivery_status:null, delivery_note:null, delivered_at:null, delivered_by:null, problem_resolved_at:null })){ await loadTasks(); sh.close(); render(); flash('המשלוח נפתח מחדש'); }
+    if(await updateTask(id,{ delivery_status:null, delivery_note:null, delivered_at:null, delivered_by:null, problem_resolved_at:null, payment_method:null, payment_amount:null, payment_photo:null })){ await loadTasks(); sh.close(); render(); flash('המשלוח נפתח מחדש'); }
   };
   sh.q('[data-saveinstr]').onclick=async()=>{ const v=sh.q('#dlInstr').value.trim()||null;
     if(await updateTask(id,{ delivery_instructions:v })){ s.deliveryInstructions=v||''; flash('ההנחיות נשמרו'); } };

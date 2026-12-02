@@ -359,6 +359,9 @@ function workError(e) {
   if (/not_driver|JWT|jwt|401|403/.test(m)) return 'הגישה שלך לא בתוקף. מתחברים מחדש.';
   if (/already_validated/.test(m)) return 'המשלוח הזה כבר אושר. לשינוי פונים למשרד.';
   if (/note_required/.test(m)) return 'נא לכתוב הסבר קצר.';
+  if (/payment_required/.test(m)) return 'יש לענות אם התקבל תשלום. אם השאלה לא מופיעה — מרעננים את הדף.';
+  if (/amount_required/.test(m)) return 'יש לכתוב את הסכום שהתקבל במזומן.';
+  if (/photo_required/.test(m)) return 'יש לצלם את הצ׳ק.';
   return 'משהו השתבש. מנסים שוב.';
 }
 
@@ -452,9 +455,13 @@ async function apiTrip(id) {
     return { data: j.trip };
   } catch (e) { return { error: e }; }
 }
-async function apiSetStatus(task, status, note) {
-  if (S.mode !== 'link') return sb.rpc('driver_set_status', { p_task: task, p_status: status, p_note: note }).catch(e => ({ error: e }));
-  try { return { data: (await linkApi('status', { task_id: task, status, note })).result }; } catch (e) { return { error: e }; }
+// pay = { method: 'none'|'cash'|'cheque', amount, photo } — obligatoire pour « נמסר » et « נמסר חלקית »
+async function apiSetStatus(task, status, note, pay) {
+  const p = pay || {};
+  if (S.mode !== 'link') return sb.rpc('driver_set_status', { p_task: task, p_status: status, p_note: note,
+    p_pay_method: p.method || null, p_pay_amount: p.amount == null ? null : p.amount, p_pay_photo: p.photo || null }).catch(e => ({ error: e }));
+  try { return { data: (await linkApi('status', { task_id: task, status, note, pay_method: p.method || null, pay_amount: p.amount == null ? null : p.amount, pay_photo: p.photo || null })).result }; }
+  catch (e) { return { error: e }; }
 }
 const blobToDataUrl = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); });
 async function apiProof(item) {
@@ -804,6 +811,7 @@ function screenStop(r) {
       ${tel ? `<a class="btn" href="${esc(tel)}">${ic('phone')}התקשרות</a>` : `<span class="btn" aria-disabled="true" style="opacity:.5">${ic('phone')}אין טלפון</span>`}
     </div>
     ${done && s.delivery_note ? `<div class="msg ${DL.isProblem(s) ? 'err' : 'info'}">${ic('note')}<span>${esc(s.delivery_note)}</span></div>` : ''}
+    ${done ? payLine(s) : ''}
     <section class="card" style="margin-top:16px">
       <h2 class="cardh">חשוב לדעת</h2>
       ${s.instructions ? `<div class="note-box">${esc(s.instructions)}</div>` : '<p class="muted">אין הנחיות מיוחדות.</p>'}
@@ -825,6 +833,12 @@ function screenStop(r) {
       : `<button class="btn primary full" style="margin-top:22px" data-act="deliver">${ic('check')}אישור מסירה</button>
          <button class="btn danger full" style="margin-top:12px" data-act="problem">${ic('alert')}דיווח על בעיה</button>`}`;
 }
+// Paiement enregistré pour un arrêt (vide si la question n'a pas été posée)
+function payLine(s) {
+  const m = s.payment_method; if (!m) return '';
+  const t = m === 'none' ? 'לא התקבל תשלום' : m === 'cash' ? 'מזומן' + (s.payment_amount ? ' · ₪' + Number(s.payment_amount).toLocaleString('he-IL') : '') : 'צ׳ק · צולם';
+  return `<div class="between" style="margin-top:12px"><span class="muted">תשלום</span><b>${esc(t)}</b></div>`;
+}
 // Après la validation : un résumé clair, puis retour au parcours
 function screenDone(r) {
   const s = stopOf(r);
@@ -836,6 +850,7 @@ function screenDone(r) {
       <div class="between" style="margin-top:10px">${chip(DL.statusOf(s))}<span class="muted">${s.delivered_at ? timeIL(s.delivered_at) : ''}</span></div>
       ${s.delivery_note ? `<div class="note-box" style="margin-top:12px">${esc(s.delivery_note)}</div>` : ''}
       <div class="between" style="margin-top:14px"><span class="muted">הוכחת מסירה</span>${proofSummary(s)}</div>
+      ${payLine(s)}
     </section>
     <button class="btn primary full" style="margin-top:18px" data-go="#/trip/${S.trip.id}">${next ? 'המשך למשלוח הבא' : 'חזרה למסלול'} ${ic('open')}</button>
     ${next ? `<p class="muted" style="text-align:center;margin-top:10px">הבא: ${esc(next.name)}</p>` : `<p class="muted" style="text-align:center;margin-top:10px">כל המשלוחים במסלול טופלו.</p>`}`;
@@ -858,6 +873,47 @@ function sheet(title, body, onClose) {
   return { el: back, close, q: s => back.querySelector(s) };
 }
 
+// « התקבל תשלום? » (obligatoire pour נמסר / נמסר חלקית) : לא · כן → מזומן (montant) ou צ׳ק (photo)
+function payBlock(sh, s) {
+  const P = { paid: null, method: null, file: null, url: null };
+  const box = sh.q('#payBox');
+  const choice = (key, val, on, label, icon) => `<button type="button" class="choice${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-${key}="${val}">${icon ? ic(icon) : ''}${label}<span class="dot"></span></button>`;
+  const draw = () => {
+    box.innerHTML = `<label class="lbl">התקבל תשלום? <span style="color:var(--red)">*</span></label>
+      <div role="radiogroup" aria-label="התקבל תשלום">${choice('paid', 'no', P.paid === false, 'לא, לא התקבל תשלום')}${choice('paid', 'yes', P.paid === true, 'כן, התקבל תשלום')}</div>
+      ${P.paid ? `<label class="lbl">איך שילם? <span style="color:var(--red)">*</span></label>
+        <div role="radiogroup" aria-label="אמצעי תשלום">${choice('method', 'cash', P.method === 'cash', 'מזומן')}${choice('method', 'cheque', P.method === 'cheque', 'צ׳ק')}</div>` : ''}
+      ${P.paid && P.method === 'cash' ? `<label class="lbl" for="payAmt">סכום שהתקבל (₪) <span style="color:var(--red)">*</span></label>
+        <input id="payAmt" class="field ltr" inputmode="decimal" autocomplete="off" placeholder="למשל 850" value="${esc(P.amount || '')}">` : ''}
+      ${P.paid && P.method === 'cheque' ? `<label class="lbl">צילום הצ׳ק <span style="color:var(--red)">*</span></label>
+        ${P.url ? `<div class="shot"><img src="${esc(P.url)}" alt="צילום הצ׳ק"></div>` : ''}
+        <button type="button" class="btn full" style="margin-top:8px" data-paycam>${ic('camera')}${P.url ? 'צילום מחדש' : 'צילום הצ׳ק'}</button>
+        <input id="payCam" type="file" accept="image/*" capture="environment" hidden>` : ''}`;
+    box.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => { P.paid = b.dataset.paid === 'yes'; if (!P.paid) P.method = null; draw(); });
+    box.querySelectorAll('[data-method]').forEach(b => b.onclick = () => { P.method = b.dataset.method; draw(); });
+    const amt = box.querySelector('#payAmt'); if (amt) { amt.oninput = () => { P.amount = amt.value; }; }
+    const cam = box.querySelector('[data-paycam]'), inp = box.querySelector('#payCam');
+    if (cam) cam.onclick = () => inp.click();
+    if (inp) inp.onchange = e => { const f = e.target.files && e.target.files[0]; if (!f) return; if (P.url) URL.revokeObjectURL(P.url); P.file = f; P.url = URL.createObjectURL(f); draw(); };
+  };
+  draw();
+  return {
+    // vérifie et renvoie { error } ou { pay } ; pour un chèque, la photo part dans la file d'envoi (gardée sur l'appareil)
+    async collect() {
+      if (P.paid === null) return { error: 'יש לענות אם התקבל תשלום.' };
+      if (!P.paid) return { pay: { method: 'none' } };
+      if (!P.method) return { error: 'יש לבחור מזומן או צ׳ק.' };
+      if (P.method === 'cash') {
+        const n = Number(String(P.amount || '').replace(/[₪,\s]/g, ''));
+        if (!(n > 0) || n > 10000000) return { error: 'יש לכתוב את הסכום שהתקבל במזומן.' };
+        return { pay: { method: 'cash', amount: Math.round(n * 100) / 100 } };
+      }
+      if (!P.file) return { error: 'יש לצלם את הצ׳ק.' };
+      if (!P.path) { const items = await queueProofs(s, [P.file], 'צ׳ק'); if (!items.length) return { error: 'הצילום לא נקלט. מצלמים שוב.' }; P.path = items[0].path; }
+      return { pay: { method: 'cheque', photo: P.path } };
+    }
+  };
+}
 // Confirmation « Livré » : récapitulatif (client, résultat, photos) avant l'envoi définitif
 function deliverSheet(s) {
   const got = (s.proofs || []).length, pend = S.queue.filter(q => q.taskId === s.id && q.state !== 'received').length;
@@ -868,14 +924,16 @@ function deliverSheet(s) {
     </div>
     ${got || pend ? '' : `<div class="msg warn">${ic('camera')}<span>עוד לא צורפה תמונה של התעודה החתומה. אפשר לצלם לפני האישור.</span></div>`}
     ${pend ? `<div class="msg warn">${ic('upload')}<span>${pend === 1 ? 'תמונה אחת עוד לא התקבלה' : pend + ' תמונות עוד לא התקבלו'}. היא תמשיך להישלח גם אחרי האישור.</span></div>` : ''}
+    <div id="payBox"></div>
     <label class="lbl" for="dNote">הערה <span class="muted">(לא חובה)</span></label>
     <textarea id="dNote" class="field" maxlength="1000" placeholder="למשל: נמסר לדנה במחסן"></textarea>
     <div id="dErr"></div>
     <button class="btn primary full" style="margin-top:16px" data-ok>${ic('check')}כן, המשלוח נמסר</button>
     <button class="btn full" style="margin-top:10px" data-back>חזרה לבדיקה</button>
     <p class="hint" style="text-align:center">אחרי האישור לא ניתן לשנות. מסירה אינה תשלום ואינה משנה את היתרה במורנינג.</p>`);
+  const pay = payBlock(sh, s);
   sh.q('[data-back]').onclick = () => sh.close();
-  sh.q('[data-ok]').onclick = () => submitStatus(sh, s, 'delivered', sh.q('#dNote').value);
+  sh.q('[data-ok]').onclick = () => submitStatus(sh, s, 'delivered', sh.q('#dNote').value, pay);
 }
 // Livraison partielle / client absent / impossible : motif + explication obligatoire, puis récapitulatif
 function problemSheet(s, preset) {
@@ -898,24 +956,35 @@ function problemSheet(s, preset) {
     const c = sheet('אישור דיווח', `<h3 style="margin-top:12px;font-size:19px">${esc(s.name)}</h3>
       <div style="margin-top:10px">${chip(chosen)}</div>
       <div class="note-box" style="margin-top:12px">${esc(note.trim())}</div>
+      ${chosen === 'partial' ? '<div id="payBox"></div>' : ''}
       <p class="muted" style="margin-top:12px">הדיווח יוצג לצוות לטיפול. אחרי השליחה לא ניתן לשנות.</p>
       <div id="dErr"></div>
       <button class="btn primary full" style="margin-top:16px" data-ok>שליחת הדיווח</button>
       <button class="btn full" style="margin-top:10px" data-back>חזרה לעריכה</button>`);
+    const pay = chosen === 'partial' ? payBlock(c, s) : null;   // נמסר חלקית : le client a peut-être payé
     c.q('[data-back]').onclick = () => { c.close(); problemSheet(s, { chosen, note }); };
-    c.q('[data-ok]').onclick = () => submitStatus(c, s, chosen, note);
+    c.q('[data-ok]').onclick = () => submitStatus(c, s, chosen, note, pay);
   };
 }
-async function submitStatus(sh, s, status, note) {
-  const btn = sh.q('[data-ok]'); btn.disabled = true; btn.innerHTML = ic('spinner', 'spin') + 'שומר…';
-  const { data, error } = await apiSetStatus(s.id, status, (note || '').trim() || null);
+async function submitStatus(sh, s, status, note, payUi) {
+  const btn = sh.q('[data-ok]');
+  let pay = null;
+  if (payUi) {
+    btn.disabled = true;
+    const r = await payUi.collect();
+    if (r.error) { btn.disabled = false; sh.q('#dErr').innerHTML = `<div class="msg err" role="alert">${ic('alert')}<span>${esc(r.error)}</span></div>`; sh.q('#payBox').scrollIntoView({ block: 'center' }); return; }
+    pay = r.pay;
+  }
+  btn.disabled = true; btn.innerHTML = ic('spinner', 'spin') + 'שומר…';
+  const { data, error } = await apiSetStatus(s.id, status, (note || '').trim() || null, pay);
   if (error || !data) {
     btn.disabled = false; btn.innerHTML = 'ניסיון נוסף';
     sh.q('#dErr').innerHTML = `<div class="msg err" role="alert">${ic('alert')}<span>${esc(workError(error))}</span></div>`;
     return;
   }
   sh.close();
-  Object.assign(s, { delivery_status: data.delivery_status, delivered_at: data.delivered_at, delivery_note: (note || '').trim() || null });
+  Object.assign(s, { delivery_status: data.delivery_status, delivered_at: data.delivered_at, delivery_note: (note || '').trim() || null },
+    pay ? { payment_method: pay.method, payment_amount: pay.amount || null, payment_photo: pay.photo || null } : {});
   go('#/trip/' + S.trip.id + '/stop/' + s.id + '/done');
 }
 
@@ -1048,7 +1117,8 @@ async function queueProofs(s, files, note) {
     S.queue.push(item); items.push(item);
   }
   render();
-  for (const it of items) await sendProof(it);
+  (async () => { for (const it of items) await sendProof(it); })();   // envoi en arrière-plan (la pièce reste sur l'appareil jusqu'à confirmation)
+  return items;
 }
 // Deux étapes, toutes deux confirmées par le serveur : fichier déposé, puis pièce enregistrée.
 async function sendProof(item) {
