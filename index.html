@@ -656,7 +656,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 /* ---------- état global ---------- */
 const state = {
   user:null, authReady:false, loading:false,
-  tab:'today', sel:null, mode:'view', query:'', profileTab:'summary', profileBack:'list', clientCity:'', clientKind:'', mapCity:'', mapList:false, debtOnly:false, lateOnly:false, sugAll:false, docsBy:new Map(),
+  tab:'today', sel:null, mode:'view', query:'', profileTab:'summary', profileBack:'list', clientCity:'', clientKind:'client', mapCity:'', mapList:false, debtOnly:false, lateOnly:false, sugAll:false, docsBy:new Map(),
   filterType:'', filterVisit:false,
   form: JSON.parse(JSON.stringify(BLANK)),
   isDesktop: window.matchMedia('(min-width:900px)').matches,
@@ -787,7 +787,7 @@ const NAVS=[['today','◷','היום'],['list','☷','לקוחות'],['leads','�
 const ADMIN_TABS=new Set(['mdir']);   // onglets réservés à l'administrateur (la base le revérifie)
 function navActive(){
   const t=state.tab;
-  if(t==='profile') return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || 'list';
+  if(t==='profile'){ const c=state.stores.find(x=>x.id===state.sel); return ({money:'money',today:'today',map:'map',trip:'tasks',deliveries:'deliveries',mdir:'mdir'})[state.profileBack] || (c&&c.lead?'leads':'list'); }
   if(t==='trip') return 'tasks';   // journées du commercial ET tournées des livreurs : sous « מסלולים »
   if(t==='list' && state.clientKind==='lead') return 'leads';   // לקוחות פוטנציאליים = liste filtrée
   return t;
@@ -808,7 +808,7 @@ function sidebar(){
     <button class="u-btn u-sidenew" data-newclient>＋ לקוח חדש</button>
     <div class="u-sidefoot">
       <div class="ltr" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(state.user?state.user.email:'')}</div>
-      <div>${state.stores.length} לקוחות</div>
+      <div>${state.stores.filter(s=>!s.lead).length} לקוחות</div>
       <button data-act="export">גיבוי</button> · <button data-act="logout">התנתקות</button>
     </div>
   </aside>`;
@@ -989,17 +989,20 @@ function clientList(){
   return state.stores.filter(clientMatches)
     .sort((a,b)=>cityKey(a).localeCompare(cityKey(b),'he') || (a.name||'').localeCompare(b.name||'','he'));
 }
-function clientCountText(n){ return n===state.stores.length ? bizWord(n) : n+' מתוך '+state.stores.length+' לקוחות'; }
+// לקוחות et לקוחות פוטנציאליים : deux écrans séparés (state.clientKind = 'client' | 'lead')
+const isLeadView = () => state.clientKind==='lead';
+const kindTotal = () => state.stores.filter(s=>!!s.lead===isLeadView()).length;
+function clientCountText(n){ const t=kindTotal(); return n===t ? bizWord(n) : n+' מתוך '+t+(isLeadView()?' לקוחות פוטנציאליים':' לקוחות'); }
 function screenClients(){
-  const list=clientList();
-  const nLead=state.stores.filter(s=>s.lead).length, kinds=[['','הכל',state.stores.length],['client','לקוחות',state.stores.length-nLead],['lead','פוטנציאליים',nLead]];
-  return `${uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn ${state.clientKind==='lead'?'ghost':'primary'}" data-newclient>＋ לקוח חדש</button><button class="u-btn ${state.clientKind==='lead'?'primary':'ghost'}" data-newlead>＋ לקוח פוטנציאלי</button>`)}
-    <div class="u-filters" role="group" aria-label="סוג לקוח">${kinds.map(([k,t,n])=>`<button class="u-chip${(state.clientKind||'')===k?' on':''}" data-ckind="${k}" aria-pressed="${(state.clientKind||'')===k}">${t} · ${n}</button>`).join('')}</div>
+  const list=clientList(), lead=isLeadView();
+  return `${lead
+      ? uHeader('מתעניינים שעוד לא הזמינו','לקוחות פוטנציאליים',`<button class="u-btn primary" data-newlead>＋ לקוח פוטנציאלי</button>`)
+      : uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn primary" data-newclient>＋ לקוח חדש</button>`)}
     <input id="search" class="u-field" type="search" aria-label="חיפוש לקוחות" placeholder="חיפוש שם, עיר או טלפון" value="${esc(state.query)}" autocomplete="off">
     <div class="u-filters">${['',...clientCities()].map(c=>`<button class="u-chip${(state.clientCity||'')===c?' on':''}" data-city="${esc(c)}">${c?esc(c):'הכל'}</button>`).join('')}</div>
     <div class="u-row"><span class="u-muted" id="clientCount">${clientCountText(list.length)}</span>
       <button class="u-btn ${state.debtOnly?'primary':'ghost'}" data-debtonly aria-pressed="${state.debtOnly?'true':'false'}">יתרה פתוחה בלבד</button></div>
-    <div id="clientResults" class="u-card pad0">${state.debtOnly&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">'+(state.stores.length?'לא נמצאו לקוחות תואמים':'עדיין אין לקוחות — מוסיפים את הראשון בכפתור למעלה')+'</div>'}</div>`;
+    <div id="clientResults" class="u-card pad0">${state.debtOnly&&!mReady()?'<div class="u-empty">'+mNA()+' · אי אפשר לסנן לפי יתרה כרגע</div>':list.length?list.map(s=>clientRow(s)).join(''):'<div class="u-empty">'+(kindTotal()?'לא נמצאו לקוחות תואמים':lead?'עדיין אין לקוחות פוטנציאליים — מוסיפים את הראשון בכפתור למעלה':'עדיין אין לקוחות — מוסיפים את הראשון בכפתור למעלה')+'</div>'}</div>`;
 }
 function refreshClientResults(){
   const box=$('#clientResults'); if(!box){ render(); return; }
@@ -1176,7 +1179,7 @@ function screenProfile(){
   const s=state.stores.find(x=>x.id===state.sel);
   if(!s){ state.tab='list'; return screenClients(); }
   state.form=JSON.parse(JSON.stringify(s)); if(!state.form.emails||!state.form.emails.length) state.form.emails=[''];
-  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול'],deliveries:['deliveries','חזרות'],mdir:['mdir','מורנינג']})[state.profileBack] || ['list','כל הלקוחות'];
+  const B=({money:['money','כספים'],today:['today','היום'],map:['map','מפה'],trip:['trip','חזרה למסלול'],deliveries:['deliveries','חזרות'],mdir:['mdir','מורנינג']})[state.profileBack] || (s.lead?['leads','לקוחות פוטנציאליים']:['list','כל הלקוחות']);
   const phone=(s.phone||'').trim()||(s.phone2||'').trim(), nav=custNavUrl(s), tab=state.profileTab||'summary';
   const tabs=[['summary','סקירה'],['account','חשבון'],['visits','ביקורים'],['details','פרטים']];
   const body = tab==='account'?profileAccount(s) : tab==='visits'?profileVisits(s) : tab==='details'?profileDetails(s) : profileSummary(s);
@@ -4058,7 +4061,7 @@ function newStore(){ clientForm(); }
 function goTab(id){
   if(id==='add'){ clientForm(); return; }
   if(id==='leads'){ state.clientKind='lead'; id='list'; }
-  else if(id==='list') state.clientKind='';
+  else if(id==='list') state.clientKind='client';
   state.tab=id; render(); window.scrollTo(0,0);
   if(id==='money'||id==='mdir') maybeAutoSync('open');   // כספים / מורנינג : données Morning les plus fraîches possible
 }
@@ -4079,7 +4082,6 @@ function wire(){
   all('[data-addtask]', b=> b.onclick=()=>addTaskSheet());
   all('[data-taskcheck]', cb=> cb.onchange=()=>toggleTaskDone(cb.dataset.taskcheck));
   all('[data-city]', b=> b.onclick=()=>{ state.clientCity=b.dataset.city; render(); });
-  all('[data-ckind]', b=> b.onclick=()=>{ state.clientKind=b.dataset.ckind; render(); });
   all('[data-newlead]', b=> b.onclick=()=>clientForm(null, null, true));
   all('[data-makeclient]', b=> b.onclick=async()=>{
     const id=state.sel; b.disabled=true;
