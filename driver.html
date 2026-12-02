@@ -767,7 +767,7 @@ function screenTrip(r) {
     return `<div class="stoprow"><button class="stop" data-go="#/trip/${T.id}/stop/${s.id}">
       <span class="num ${cls}" aria-hidden="true">${st === 'pending' ? k + 1 : ic(info.icon, 'sm')}</span>
       <span class="grow"><h3>${esc(s.name)}</h3><span class="sub" style="display:block">${esc(s.city || '')}${s.street ? ' · ' + esc(s.street) : ''}</span></span>
-      ${st === 'pending' ? (isNext ? `<span class="chip plain">הבא</span>` : '') : chip(st)}
+      ${st === 'pending' ? (isNext ? `<span class="chip plain">הבא</span>` : '') : fix ? '' : chip(st)}
     </button>${fix ? `<button class="fixbtn" data-act="reopen" data-stop="${s.id}" aria-label="תיקון: ${esc(s.name)}">✎ תיקון</button>` : ''}</div>`; }).join('');
   const dep = [T.start_addr ? 'יציאה: ' + T.start_addr + (T.start_time ? ' · ' + T.start_time : '') : '', T.end_addr ? 'סיום: ' + T.end_addr : ''].filter(Boolean).join(' · ');
   return back + `<header class="trip-head"><div class="kicker">${esc(dateLong(T.date))}${area ? ' · ' + esc(area) : ''}</div>
