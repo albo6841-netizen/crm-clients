@@ -2261,7 +2261,7 @@ function newDayModal(kind){
     const clients=finalClients();
     const prev=lastStartSettings(isDl?'delivery':'visit');
     const trip={ id:uid(), date, kind:isDl?'delivery':'visit', name: sh.q('#trName').value.trim() || autoName(clients),
-      startAddr:prev.startAddr, endAddr:prev.endAddr, startTime:prev.startTime, startGps:prev.startGps, endGps:prev.endGps };
+      startAddr:isDl?DEPOT.addr:prev.startAddr, endAddr:prev.endAddr, startTime:prev.startTime, startGps:isDl?DEPOT.gps:prev.startGps, endGps:prev.endGps };
     const btn=sh.q('[data-ok]'); btn.disabled=true; btn.textContent='יוצר...';
     const { error }=await sb.from('trips').upsert(tripToRow(trip));
     if(error){ console.error(error); flash(isDl?'שגיאה ביצירת המסלול':'שגיאה ביצירת היום'); btn.disabled=false; btn.textContent=okLabel; return; }
@@ -2798,7 +2798,9 @@ function dlPlanStops(tripId){
 }
 // Heure limite repérée dans les consignes de la livraison ou les notes du client — simple suggestion à confirmer
 function dlTimeHint(s){ const c=stopCustomer(s); return RoutePlan.detectTime(s.deliveryInstructions) || RoutePlan.detectTime(c&&c.visitNotes); }
-function dlStartLL(t){ return parseLL(t.startGps) || (t.startAddr ? geoGet(t.startAddr) : null); }
+// Départ des livreurs : toujours l'entrepôt (02/12/2026)
+const DEPOT={ addr:'הפרחים 44, ניצני עוז', gps:'32.303771, 35.002651' };
+function dlStartLL(t){ return parseLL(DEPOT.gps); }
 function dlEndLL(t){ return parseLL(t.endGps) || (t.endAddr ? geoGet(t.endAddr) : null) || dlStartLL(t); }
 
 function screenDeliveryTrip(t){
@@ -2868,8 +2870,8 @@ function screenDeliveryTrip(t){
     : `<div class="dl-geo">המיקום לא נבחר מהרשימה · מקלידים ובוחרים כתובת כדי לקבוע אותו</div>`;
   const depart=`<section class="tr-card dl-depart"><h3>יציאה וסיום</h3>
     <div class="dl-depgrid">
-      <div><label for="dlStart">כתובת יציאה</label><input id="dlStart" class="u-field" value="${esc(t.startAddr||'')}" placeholder="המחסן או כתובת אחרת" autocomplete="off">
-        <div id="dlStartHits" class="tr-hits"></div>${geoLine(t.startAddr,t.startGps,'אין נקודת יציאה')}</div>
+      <div><label>כתובת יציאה</label><div class="u-field" style="background:#f4f7f6">🏠 ${esc(DEPOT.addr)}</div>
+        <div class="tr-muted" style="font-size:13px;margin-top:4px">נקודת היציאה הקבועה של כל המשלוחים</div></div>
       <div><label for="dlTime">שעת יציאה מתוכננת</label><input id="dlTime" class="u-field" type="time" value="${esc(t.startTime||'')}"></div>
       <div><label for="dlEnd">נקודת סיום</label><input id="dlEnd" class="u-field" value="${esc(t.endAddr||'')}" placeholder="ריק = חזרה לנקודת היציאה" autocomplete="off">
         <div id="dlEndHits" class="tr-hits"></div>${t.endAddr?geoLine(t.endAddr,t.endGps,''):'<div class="dl-geo">חזרה לנקודת היציאה</div>'}</div>
