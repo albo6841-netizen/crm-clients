@@ -91,6 +91,14 @@ test('lien : paiement transmis à la base (espèces, chèque) ; refus de la base
     { action: 'status', task_id: TASK, status: 'delivered', pay_method: 'cheque' });
   assert.equal(r.statusCode, 409); assert.equal(r.body.error, 'photo_required');
 });
+test('lien : le livreur annule sa validation ; trop tard → code lisible', async () => {
+  const s = store();
+  assert.equal((await call(s, { action: 'reopen', task_id: TASK })).statusCode, 200);
+  assert.deepEqual(s.calls.at(-1), ['link_reopen', { p_hash: H, p_task: TASK }]);
+  assert.equal((await call(s, { action: 'reopen', task_id: 'x' })).statusCode, 400);
+  const r = await call(store('ok', { async rpc(n) { if (n === 'link_reopen') throw new Error('POST rpc/link_reopen : 400 {"message":"too_late"}'); } }), { action: 'reopen', task_id: TASK });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, 'too_late');
+});
 test('lien : position (nombres vérifiés) et arrêt du partage', async () => {
   const s = store();
   const ok = await call(s, { action: 'position', lat: 32.33, lng: 34.85, accuracy: 18, captured_at: '2026-11-01T10:00:00Z' });

@@ -361,6 +361,9 @@ function workError(e) {
   if (/not_found/.test(m)) return 'המסלול הזה כבר לא משויך אליך. פונים למשרד.';
   if (/not_driver|JWT|jwt|401|403/.test(m)) return 'הגישה שלך לא בתוקף. מתחברים מחדש.';
   if (/already_validated/.test(m)) return 'המשלוח הזה כבר אושר. לשינוי פונים למשרד.';
+  if (/too_late/.test(m)) return 'אפשר לתקן רק באותו יום. לשינוי פונים למשרד.';
+  if (/not_yours/.test(m)) return 'את המשלוח הזה אישר נהג אחר. לשינוי פונים למשרד.';
+  if (/not_validated/.test(m)) return 'המשלוח הזה כבר פתוח. מרעננים את הדף.';
   if (/note_required/.test(m)) return 'נא לכתוב הסבר קצר.';
   if (/payment_required/.test(m)) return 'יש לענות אם התקבל תשלום. אם השאלה לא מופיעה — מרעננים את הדף.';
   if (/amount_required/.test(m)) return 'יש לכתוב את הסכום שהתקבל במזומן.';
@@ -459,6 +462,29 @@ async function apiTrip(id) {
   } catch (e) { return { error: e }; }
 }
 // pay = { method: 'none'|'cash'|'cheque', amount, photo } — obligatoire pour « נמסר » et « נמסר חלקית »
+async function apiReopen(task) {
+  if (S.mode !== 'link') return sb.rpc('driver_reopen', { p_task: task }).catch(e => ({ error: e }));
+  try { return { data: (await linkApi('reopen', { task_id: task })).result }; } catch (e) { return { error: e }; }
+}
+// Correction possible le jour même (heure d'Israël) : sinon c'est le bureau qui rouvre
+function canFix(s) { if (!s || !s.delivered_at) return false; try { return new Date(s.delivered_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); } catch (e) { return false; } }
+function reopenSheet(s) {
+  const sh = sheet('לבטל את האישור?', `<p style="margin-top:8px"><b>${esc(s.name)}</b></p>
+    <p class="muted">הסטטוס, ההערה והתשלום יימחקו, ואפשר לאשר מחדש. התמונות נשארות. המשרד יראה שהאישור תוקן.</p>
+    <div id="dErr"></div>
+    <button class="btn primary full" style="margin-top:16px" data-ok>${ic('refresh')}כן, לבטל ולתקן</button>
+    <button class="btn full" style="margin-top:10px" data-back>חזרה</button>`);
+  sh.q('[data-back]').onclick = () => sh.close();
+  sh.q('[data-ok]').onclick = async () => {
+    const btn = sh.q('[data-ok]'); btn.disabled = true; btn.innerHTML = ic('spinner', 'spin') + 'מבטל…';
+    const { data, error } = await apiReopen(s.id);
+    if (error || !data) { btn.disabled = false; btn.innerHTML = 'ניסיון נוסף'; sh.q('#dErr').innerHTML = `<div class="msg err" role="alert">${ic('alert')}<span>${esc(workError(error))}</span></div>`; return; }
+    sh.close();
+    Object.assign(s, { delivery_status: null, delivery_note: null, delivered_at: null, payment_method: null, payment_amount: null, payment_photo: null });
+    toast('האישור בוטל · אפשר לאשר מחדש');
+    go('#/trip/' + S.trip.id + '/stop/' + s.id);
+  };
+}
 async function apiSetStatus(task, status, note, pay) {
   const p = pay || {};
   if (S.mode !== 'link') return sb.rpc('driver_set_status', { p_task: task, p_status: status, p_note: note,
@@ -834,7 +860,8 @@ function screenStop(r) {
       ${pieces.length ? `<div class="proofs">${pieces.map(pieceHtml).join('')}</div>` : ''}
       <button class="btn full" style="margin-top:14px" data-act="photo">${ic('camera')}${pieces.length ? 'הוספת תמונות נוספות' : 'הוספת תמונות'}</button>
     </section>
-    ${done ? `<div class="msg info">${ic('lock')}<span>המשלוח אושר. לשינוי הסטטוס פונים למשרד.</span></div>`
+    ${done ? (canFix(s) ? `<button class="btn full" style="margin-top:22px" data-act="reopen">${ic('refresh')}טעיתי · ביטול האישור ותיקון</button><p class="hint" style="text-align:center">אפשר לתקן עד סוף היום.</p>`
+        : `<div class="msg info">${ic('lock')}<span>המשלוח אושר. לשינוי הסטטוס פונים למשרד.</span></div>`)
       : `<button class="btn primary full" style="margin-top:22px" data-act="deliver">${ic('check')}אישור מסירה</button>
          <button class="btn danger full" style="margin-top:12px" data-act="problem">${ic('alert')}דיווח על בעיה</button>`}`;
 }
@@ -858,6 +885,7 @@ function screenDone(r) {
       ${payLine(s)}
     </section>
     <button class="btn primary full" style="margin-top:18px" data-go="#/trip/${S.trip.id}">${next ? 'המשך למשלוח הבא' : 'חזרה למסלול'} ${ic('open')}</button>
+    ${canFix(s) ? `<button class="linkbtn" style="display:flex;margin:6px auto 0" data-act="reopen" data-stop="${s.id}">${ic('refresh', 'sm')}טעיתי · ביטול האישור</button>` : ''}
     ${next ? `<p class="muted" style="text-align:center;margin-top:10px">הבא: ${esc(next.name)}</p>` : `<p class="muted" style="text-align:center;margin-top:10px">כל המשלוחים במסלול טופלו.</p>`}`;
 }
 
@@ -1503,7 +1531,7 @@ function screenLinkDead() {
   const temp = S.queue.filter(q => !q.saved).length + S.sigs.filter(g => !g.saved).length;
   const pend = (S.queue.length + S.sigs.length - temp) || S.devicePend || 0;
   return `<main class="login"><div class="center"><div class="logo" style="background:var(--red-bg);color:var(--red)">${ic('lock')}</div>
-    <h1 style="font-size:26px">${invalid ? 'הקישור לא תקין. יש לפנות לצוות לקבלת קישור חדש.' : esc(DL.LINK_DEAD_TEXT)}</h1>
+    <h1 style="font-size:26px">${invalid ? 'הקישור הזה כבר לא בתוקף (אולי נשלח קישור חדש יותר). פותחים את הקישור האחרון שקיבלתם, או פונים לצוות.' : esc(DL.LINK_DEAD_TEXT)}</h1>
     ${pend ? `<div class="msg warn">${ic('upload')}<span>${pend === 1 ? 'פריט אחד שמור' : pend + ' פריטים שמורים'} במכשיר הזה. הם יישלחו אחרי שהצוות יאריך את הקישור ותפתחו אותו שוב.</span></div>` : ''}
     ${temp ? `<div class="msg err">${ic('alert')}<span>${temp === 1 ? 'פריט אחד נשמר' : temp + ' פריטים נשמרו'} בעמוד בלבד (לא במכשיר). אין לסגור את העמוד עד שהצוות יאריך את הקישור.</span></div>` : ''}
   </div></main>`;
@@ -1577,6 +1605,7 @@ document.addEventListener('click', async e => {
   if (act === 'deliver' && s) return deliverSheet(s);
   if (act === 'problem' && s) return problemSheet(s);
   if (act === 'photo' && s) return photoSheet(s);
+  if (act === 'reopen' && s) return reopenSheet(s);
   if (act === 'retry') { const q = S.queue.find(x => x.id === a.dataset.id); if (q) sendProof(q); return; }
   if (act === 'open-doc') return openDoc(a.dataset.path);
   if (act === 'open-signed') return openSigned(a.dataset.path);
