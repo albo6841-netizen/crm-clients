@@ -229,6 +229,7 @@
   .dl-more-box{margin-top:22px;border:1px solid #dde5e4;border-radius:16px;background:#fff;padding:12px 14px}
   .dl-more-box summary{cursor:pointer;font-weight:700;color:#0d4d4d;min-height:32px}
   .dl-more-box[open] summary{margin-bottom:12px}
+  .dl-wa{display:flex;align-items:center;justify-content:center;text-decoration:none;background:#1f8f4e!important;color:#fff!important}
   .dl-pay{background:#fff7e6;border:1px solid #efdcb8;border-radius:12px;padding:10px 12px;margin:8px 0;color:#5b4210}
   .zone-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .zone-tag{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font:800 17px Assistant,sans-serif;color:#fff}
@@ -3588,7 +3589,10 @@ function linkCard(t){
     ${st==='inactive'?`<p class="tr-muted">${!t.publishedAt?'המסלול הוחזר לטיוטה — הקישור לא עובד עד שהמסלול יישלח שוב.':'המסלול הועבר לנהג אחר — הקישור הזה לא עובד.'}</p>`:''}
     ${st==='revoked'?`<p class="tr-muted">${l.revoke_reason==='replaced'?'הוחלף בקישור חדש.':'הקישור בוטל.'}</p>`:''}
     ${url && st==='active' ? `<input class="u-field ltr dl-linkurl" readonly aria-label="הקישור לנהג" value="${esc(url)}">
-        <button class="tr-btn primary tr-full" style="margin-top:8px" data-dl-linkcopy="${l.id}">${dlIc('copy')}העתקת קישור</button>`
+        ${(()=>{ const dv=driverOf(l.driver_id), wa=dv&&waNumber(dv.phone);   // WhatsApp : message prêt, il reste à appuyer sur Envoyer
+          const msg=['שלום '+(dv?dv.name:'')+', המסלול שלך'+(t.date?' ל-'+fmtDate(t.date):'')+' ('+(t.name||'משלוחים')+'):', url, 'הקישור בתוקף עד '+dlDateFull(l.expires_at)+'.'].join(String.fromCharCode(10));
+          return wa?`<a class="tr-btn primary tr-full dl-wa" style="margin-top:8px" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">שליחה בוואטסאפ ל${esc(dv.name)}</a>`:''; })()}
+        <button class="tr-btn tr-full" style="margin-top:8px" data-dl-linkcopy="${l.id}">${dlIc('copy')}העתקת קישור</button>`
       : st==='active' ? `<p class="tr-muted">מטעמי אבטחה הקישור המלא מוצג רק ברגע היצירה. כדי לשלוח אותו שוב — יצירת קישור חדש.</p>` : ''}
     ${warn}
     <div class="dl-actions">
