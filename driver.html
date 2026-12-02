@@ -119,6 +119,9 @@
   .btns.quick{margin-top:12px;grid-template-columns:1.6fr 1fr} .btns.quick .btn{min-height:58px} .btns.quick .big{font-size:19px}
   .bigrem{font-size:40px;font-weight:800;line-height:1;color:var(--g)}
   .stops{padding:0}
+  .stoprow{display:flex;align-items:center;border-top:1px solid var(--line2)} .stoprow:first-child{border-top:0}
+  .stoprow .stop{border-top:0;flex:1;min-width:0}
+  .fixbtn{flex:0 0 auto;margin-inline-end:12px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--g);font:700 15px inherit;font-family:inherit;cursor:pointer}
   .stop{display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line2);background:none;width:100%;text-align:right;cursor:pointer;min-height:68px}
   .stop:first-child{border-top:0}
   .num{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;background:#f1f4f4;color:var(--muted);border:1px solid var(--line2)}
@@ -760,11 +763,12 @@ function screenTrip(r) {
         <div><h2>${stops.length ? 'כל המשלוחים טופלו' : 'אין משלוחים במסלול'}</h2><p class="muted">${stops.length ? 'תודה! המשרד רואה את כל הסטטוסים.' : 'המשרד עדיין לא הוסיף עצירות.'}</p></div></article>`;
   const list = stops.map((s, k) => { const st = DL.statusOf(s), info = DL.statusInfo(st), isNext = next && s.id === next.id;
     const cls = st === 'pending' ? (isNext ? 'next' : '') : info.tone === 'ok' ? 'ok' : 'problem';
-    return `<button class="stop" data-go="#/trip/${T.id}/stop/${s.id}">
+    const fix = st !== 'pending' && canFix(s);   // validé aujourd'hui : bouton « תיקון » sur la ligne
+    return `<div class="stoprow"><button class="stop" data-go="#/trip/${T.id}/stop/${s.id}">
       <span class="num ${cls}" aria-hidden="true">${st === 'pending' ? k + 1 : ic(info.icon, 'sm')}</span>
       <span class="grow"><h3>${esc(s.name)}</h3><span class="sub" style="display:block">${esc(s.city || '')}${s.street ? ' · ' + esc(s.street) : ''}</span></span>
       ${st === 'pending' ? (isNext ? `<span class="chip plain">הבא</span>` : '') : chip(st)}
-    </button>`; }).join('');
+    </button>${fix ? `<button class="fixbtn" data-act="reopen" data-stop="${s.id}" aria-label="תיקון: ${esc(s.name)}">✎ תיקון</button>` : ''}</div>`; }).join('');
   const dep = [T.start_addr ? 'יציאה: ' + T.start_addr + (T.start_time ? ' · ' + T.start_time : '') : '', T.end_addr ? 'סיום: ' + T.end_addr : ''].filter(Boolean).join(' · ');
   return back + `<header class="trip-head"><div class="kicker">${esc(dateLong(T.date))}${area ? ' · ' + esc(area) : ''}</div>
       <div class="between"><h1>${esc(T.name || 'המסלול')}</h1><b class="trip-count">${pr.done}/${pr.total}</b></div>
