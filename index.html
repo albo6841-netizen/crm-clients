@@ -335,6 +335,7 @@
   .u-mapcard .u-actions{margin:15px 0 0}
   .u-mapcard .u-btn{font-size:15px}
   .u-badge.soft{color:#577a65;background:#edf3e8;font-weight:600;font-size:13px}
+  .u-badge.lead{background:#fbf3e3;color:#8a6420}
   .u-x{border:0;background:none;font-size:22px;line-height:1;color:#5f7a70;cursor:pointer;min-height:32px;padding:0 6px}
   .u-pinwrap,.u-mc{background:none;border:0}
   .u-pin{width:100%;height:100%;border-radius:50%;background:#0d4d4d;border:3px solid #fff;box-shadow:0 0 0 7px #0d4d4d1c,0 2px 6px #0004}
@@ -524,13 +525,13 @@ const esc = (s) => (s==null?'':String(s)).replace(/[&<>"']/g, m => ({'&':'&amp;'
 const bizWord = (n) => n===1 ? 'עסק אחד' : n + ' עסקים';
 const cityWord = (n) => n===1 ? 'יישוב אחד' : n + ' יישובים';
 
-const BLANK = { name:'', taxId:'', trade:'', street:'', city:'', zip:'', country:'ישראל', contact:'', phone:'', phone2:'', fax:'', terms:'שוטף', discount:'', key:'', bank:'', branch:'', account:'', gps:'', emails:[''], docs:[], branches:[], lastVisit:'', visitNotes:'', toVisit:false };
+const BLANK = { name:'', taxId:'', trade:'', street:'', city:'', zip:'', country:'ישראל', contact:'', phone:'', phone2:'', fax:'', terms:'שוטף', discount:'', key:'', bank:'', branch:'', account:'', gps:'', emails:[''], docs:[], branches:[], lastVisit:'', visitNotes:'', toVisit:false, lead:false };
 const KEYS = ['name','taxId','trade','street','city','zip','country','contact','phone','phone2','fax','terms','discount','key','bank','branch','account','gps'];
 const LTR_FIELDS = new Set(['taxId','discount','zip','phone','phone2','fax','branch','account','gps']);
 
 /* ---------- conversion base <-> appli ---------- */
-function rowToStore(r){ return { id:r.id, name:r.name||'', taxId:r.tax_id||'', trade:r.trade||'', street:r.street||'', city:r.city||'', zip:r.zip||'', country:r.country||'ישראל', contact:r.contact||'', phone:r.phone||'', phone2:r.phone2||'', fax:r.fax||'', emails:(r.emails&&r.emails.length)?r.emails:[''], terms:r.terms||'שוטף', discount:r.discount_pct||'', key:r.customer_key||'', bank:r.bank_name||'', branch:r.bank_branch||'', account:r.bank_account||'', gps:r.gps||'', docs:r.docs||[], branches:r.branches||[], lastVisit:r.last_visit||'', visitNotes:r.visit_notes||'', toVisit:!!r.to_visit }; }
-function storeToRow(s){ const T=v=>{v=(v||'').trim();return v||null;}; return { id:s.id, name:(s.name||'').trim(), tax_id:T(s.taxId), trade:T(s.trade), street:T(s.street), city:T(s.city), zip:T(s.zip), country:(s.country||'ישראל').trim()||'ישראל', contact:T(s.contact), phone:T(s.phone), phone2:T(s.phone2), fax:T(s.fax), emails:(s.emails||[]).map(e=>(e||'').trim()).filter(Boolean), terms:s.terms||'שוטף', discount_pct:T(s.discount), customer_key:T(s.key), bank_name:T(s.bank), bank_branch:T(s.branch), bank_account:T(s.account), gps:T(s.gps), docs:s.docs||[], branches:s.branches||[], updated_at:new Date().toISOString() }; }
+function rowToStore(r){ return { id:r.id, name:r.name||'', taxId:r.tax_id||'', trade:r.trade||'', street:r.street||'', city:r.city||'', zip:r.zip||'', country:r.country||'ישראל', contact:r.contact||'', phone:r.phone||'', phone2:r.phone2||'', fax:r.fax||'', emails:(r.emails&&r.emails.length)?r.emails:[''], terms:r.terms||'שוטף', discount:r.discount_pct||'', key:r.customer_key||'', bank:r.bank_name||'', branch:r.bank_branch||'', account:r.bank_account||'', gps:r.gps||'', docs:r.docs||[], branches:r.branches||[], lastVisit:r.last_visit||'', visitNotes:r.visit_notes||'', toVisit:!!r.to_visit, lead:!!r.is_lead }; }
+function storeToRow(s){ const T=v=>{v=(v||'').trim();return v||null;}; return { id:s.id, name:(s.name||'').trim(), tax_id:T(s.taxId), trade:T(s.trade), street:T(s.street), city:T(s.city), zip:T(s.zip), country:(s.country||'ישראל').trim()||'ישראל', contact:T(s.contact), phone:T(s.phone), phone2:T(s.phone2), fax:T(s.fax), emails:(s.emails||[]).map(e=>(e||'').trim()).filter(Boolean), terms:s.terms||'שוטף', discount_pct:T(s.discount), customer_key:T(s.key), bank_name:T(s.bank), bank_branch:T(s.branch), bank_account:T(s.account), gps:T(s.gps), docs:s.docs||[], branches:s.branches||[], is_lead:!!s.lead, updated_at:new Date().toISOString() }; }
 /* champs de suivi de visite — séparés car nécessitent la migration SQL (best-effort) */
 function visitRow(s){ return { last_visit:(s.lastVisit&&s.lastVisit.trim())?s.lastVisit:null, visit_notes:s.visitNotes||null, to_visit:!!s.toVisit }; }
 /* numéro israélien -> format international pour WhatsApp */
@@ -655,7 +656,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 /* ---------- état global ---------- */
 const state = {
   user:null, authReady:false, loading:false,
-  tab:'today', sel:null, mode:'view', query:'', profileTab:'summary', profileBack:'list', clientCity:'', mapCity:'', mapList:false, debtOnly:false, lateOnly:false, sugAll:false, docsBy:new Map(),
+  tab:'today', sel:null, mode:'view', query:'', profileTab:'summary', profileBack:'list', clientCity:'', clientKind:'', mapCity:'', mapList:false, debtOnly:false, lateOnly:false, sugAll:false, docsBy:new Map(),
   filterType:'', filterVisit:false,
   form: JSON.parse(JSON.stringify(BLANK)),
   isDesktop: window.matchMedia('(min-width:900px)').matches,
@@ -960,6 +961,8 @@ function cityKey(s){ return ((s.city||'').trim()) || 'ללא יישוב'; }
 function clientCities(){ return [...new Set(state.stores.map(s=>(s.city||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')); }
 function clientMatches(s){
   if(state.clientCity && (s.city||'').trim()!==state.clientCity) return false;
+  if(state.clientKind==='lead' && !s.lead) return false;
+  if(state.clientKind==='client' && s.lead) return false;
   if(state.debtOnly && !(debtDue(s.id)>0)) return false;
   const q=(state.query||'').trim().toLowerCase(); if(!q) return true;
   const digits=q.replace(/\D/g,'');
@@ -972,7 +975,7 @@ function clientRow(s, tab){
   return `<article class="u-crow" data-open="${s.id}" ${tab?`data-tab="${tab}"`:''}>
     <span class="u-avatar" aria-hidden="true">${esc((s.name||'?').trim().charAt(0))}</span>
     <div class="u-grow">
-      <div class="u-row"><button class="u-cname">${esc(s.name)}</button>${!mReady()?'<span class="u-badge na" title="נתוני מורנינג אינם זמינים">יתרה: —</span>':due>0?`<span class="u-badge debt">${money(due)}</span>`:'<span class="u-badge">ללא יתרה</span>'}</div>
+      <div class="u-row"><button class="u-cname">${esc(s.name)}</button>${s.lead?'<span class="u-badge lead">פוטנציאלי</span>':!mReady()?'<span class="u-badge na" title="נתוני מורנינג אינם זמינים">יתרה: —</span>':due>0?`<span class="u-badge debt">${money(due)}</span>`:'<span class="u-badge">ללא יתרה</span>'}</div>
       <div class="u-cmeta">${esc([(s.city||'').trim(), (s.street||'').trim()].filter(Boolean).join(' · '))}</div>
       <div class="u-cmeta">${visitAgo(lastVisitOf(s))}${late>0?` · <span class="u-late">${late} ימים בפיגור</span>`:''}</div>
     </div>
@@ -986,7 +989,9 @@ function clientList(){
 function clientCountText(n){ return n===state.stores.length ? bizWord(n) : n+' מתוך '+state.stores.length+' לקוחות'; }
 function screenClients(){
   const list=clientList();
-  return `${uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn primary" data-newclient>＋ לקוח חדש</button>`)}
+  const nLead=state.stores.filter(s=>s.lead).length, kinds=[['','הכל',state.stores.length],['client','לקוחות',state.stores.length-nLead],['lead','פוטנציאליים',nLead]];
+  return `${uHeader('כל הלקוחות, במקום אחד','לקוחות',`<button class="u-btn ${state.clientKind==='lead'?'ghost':'primary'}" data-newclient>＋ לקוח חדש</button><button class="u-btn ${state.clientKind==='lead'?'primary':'ghost'}" data-newlead>＋ לקוח פוטנציאלי</button>`)}
+    <div class="u-filters" role="group" aria-label="סוג לקוח">${kinds.map(([k,t,n])=>`<button class="u-chip${(state.clientKind||'')===k?' on':''}" data-ckind="${k}" aria-pressed="${(state.clientKind||'')===k}">${t} · ${n}</button>`).join('')}</div>
     <input id="search" class="u-field" type="search" aria-label="חיפוש לקוחות" placeholder="חיפוש שם, עיר או טלפון" value="${esc(state.query)}" autocomplete="off">
     <div class="u-filters">${['',...clientCities()].map(c=>`<button class="u-chip${(state.clientCity||'')===c?' on':''}" data-city="${esc(c)}">${c?esc(c):'הכל'}</button>`).join('')}</div>
     <div class="u-row"><span class="u-muted" id="clientCount">${clientCountText(list.length)}</span>
@@ -1175,7 +1180,8 @@ function screenProfile(){
   return `<button class="u-back" data-nav="${B[0]}">→ ${B[1]}</button>
     <header class="u-header" style="margin:10px 0 0">
       <div class="u-phead u-grow"><span class="u-avatar" aria-hidden="true">${esc((s.name||'?').trim().charAt(0))}</span>
-        <div class="u-grow"><h1>${esc(s.name)}</h1><div class="u-muted">${esc([(s.city||'').trim(),(s.street||'').trim()].filter(Boolean).join(' · '))}</div></div></div>
+        <div class="u-grow"><h1>${esc(s.name)}${s.lead?' <span class="u-badge lead" style="vertical-align:middle">לקוח פוטנציאלי</span>':''}</h1><div class="u-muted">${esc([(s.city||'').trim(),(s.street||'').trim()].filter(Boolean).join(' · '))}</div></div></div>
+      ${s.lead?'<button class="u-btn primary" data-makeclient>✓ הפך ללקוח</button>':''}
       <button class="u-btn ghost" data-editclient>עריכה</button>
     </header>
     <div class="u-actions">
@@ -1381,13 +1387,18 @@ function wireAccounting(){
 }
 /* ---------- fenêtre « לקוח חדש » / « עריכת לקוח » : l'essentiel d'abord, le reste replié ---------- */
 // preset : champs pré-remplis (onglet « מורנינג » : nouveau client depuis Morning, ou ח.פ ajouté à une fiche existante)
-function clientForm(id, preset){
+function clientForm(id, preset, asLead){
   const s=id?state.stores.find(x=>x.id===id):null;
   const f=JSON.parse(JSON.stringify(Object.assign({}, s||BLANK, preset||{})));
+  if(!s && asLead) f.lead=true;
   const inp=(k,label,o={})=>`<div class="${o.wide?'u-wide':''}"><label for="cf_${k}">${label}</label><input id="cf_${k}" maxlength="${o.max||160}" value="${esc(f[k]||'')}"${o.ltr?' dir="ltr"':''}${o.type?` type="${o.type}"`:''}${o.mode?` inputmode="${o.mode}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.list?` list="${o.list}"`:''} autocomplete="off"></div>`;
   const terms=TERMS;
   if(f.terms && !terms.includes(f.terms)) terms.push(f.terms);
-  const sh=trSheet(s?'עריכת לקוח':preset?'לקוח חדש ממורנינג':'לקוח חדש', `<p class="tr-muted" style="margin:6px 0 0">${preset?(s?'הח.פ ממורנינג מולא · שומרים כדי לחבר את החשבוניות.':'הפרטים מולאו ממורנינג · בודקים ושומרים.'):'מתחילים בפרטים החשובים. את היתר משלימים בהמשך.'}</p>
+  const sh=trSheet(s?'עריכת לקוח':preset?'לקוח חדש ממורנינג':f.lead?'לקוח פוטנציאלי חדש':'לקוח חדש', `<p class="tr-muted" style="margin:6px 0 0">${preset?(s?'הח.פ ממורנינג מולא · שומרים כדי לחבר את החשבוניות.':'הפרטים מולאו ממורנינג · בודקים ושומרים.'):'מתחילים בפרטים החשובים. את היתר משלימים בהמשך.'}</p>
+    <div class="u-filters" role="group" aria-label="סוג לקוח" style="margin-top:12px">
+      <button type="button" class="u-chip${f.lead?'':' on'}" data-cfkind="client" aria-pressed="${!f.lead}">לקוח</button>
+      <button type="button" class="u-chip${f.lead?' on':''}" data-cfkind="lead" aria-pressed="${!!f.lead}">לקוח פוטנציאלי · מתעניין, עוד לא הזמין</button>
+    </div>
     <div class="u-formgrid">
       ${inp('name','שם העסק *',{wide:1})}
       <div class="u-wide"><label for="cf_street">כתובת · מקלידים ובוחרים מהרשימה</label><input id="cf_street" maxlength="160" value="${esc(f.street||'')}" placeholder="רחוב, מספר ועיר" autocomplete="off">
@@ -1412,6 +1423,11 @@ function clientForm(id, preset){
   sh.q('.tr-sheet').style.width='560px';   // plus large sur ordinateur (limité à l'écran sur téléphone)
   setTimeout(()=>{ const n=sh.q('#cf_name'); if(n && !s) n.focus(); },60);
   sh.q('[data-cancel]').onclick=sh.close;
+  // לקוח / לקוח פוטנציאלי
+  sh.el.querySelectorAll('[data-cfkind]').forEach(b=> b.onclick=()=>{
+    f.lead = b.dataset.cfkind==='lead';
+    sh.el.querySelectorAll('[data-cfkind]').forEach(x=>{ const on=(x.dataset.cfkind==='lead')===f.lead; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); });
+  });
   // adresse choisie dans les suggestions : rue + ville remplies, position exacte gardée
   let pickedAddr=null;
   addressSuggest(sh.el, sh.q('#cf_street'), sh.q('#cf_streetHits'), x=>{
@@ -4058,6 +4074,14 @@ function wire(){
   all('[data-addtask]', b=> b.onclick=()=>addTaskSheet());
   all('[data-taskcheck]', cb=> cb.onchange=()=>toggleTaskDone(cb.dataset.taskcheck));
   all('[data-city]', b=> b.onclick=()=>{ state.clientCity=b.dataset.city; render(); });
+  all('[data-ckind]', b=> b.onclick=()=>{ state.clientKind=b.dataset.ckind; render(); });
+  all('[data-newlead]', b=> b.onclick=()=>clientForm(null, null, true));
+  all('[data-makeclient]', b=> b.onclick=async()=>{
+    const id=state.sel; b.disabled=true;
+    const r=await dbWrite(sb.from('customers').update({ is_lead:false, updated_at:new Date().toISOString() }).eq('id',id));
+    if(!r.ok){ console.error(r.error); b.disabled=false; flash('שגיאה בשמירה'); return; }
+    await reload(); render(); flash('מעכשיו זה לקוח');
+  });
   all('[data-debtonly]', b=> b.onclick=()=>{ state.debtOnly=!state.debtOnly; render(); });
   all('[data-mretry]', b=> b.onclick=async()=>{ b.disabled=true; b.textContent='טוען…'; await loadMorning(); render(); flash(state.mstate==='ok'?'נתוני מורנינג נטענו':'הטעינה נכשלה שוב'); });
   all('[data-lateonly]', b=> b.onclick=()=>{ state.lateOnly=b.dataset.lateonly==='1'; render(); });
