@@ -1909,12 +1909,14 @@ function syncTourMap(){
 }
 
 /* ---------- fenêtres (design « sheet ») ---------- */
+// Fenêtres : un clic sur le fond ne ferme que s'il a commencé sur le fond (pas une sélection de texte relâchée dehors)
+let _downOn=null; document.addEventListener('pointerdown', e=>{ _downOn=e.target; }, true);
 function trSheet(title, body){
   const back=document.createElement('div'); back.className='modal-back'; back.style.zIndex='1100';   // au-dessus des boutons de la carte (1000)
   back.innerHTML=`<section class="tr-sheet" role="dialog" aria-label="${esc(title)}"><div class="tr-row"><h2>${esc(title)}</h2><button class="tr-btn" data-x aria-label="סגירה">×</button></div>${body}</section>`;
   document.body.appendChild(back);
   const close=()=>back.remove();
-  back.onclick=e=>{ if(e.target===back) close(); };
+  back.onclick=e=>{ if(e.target===back && _downOn===back) close(); };
   back.querySelector('[data-x]').onclick=close;
   return { el:back, close, q:s=>back.querySelector(s), qa:s=>[...back.querySelectorAll(s)] };
 }
@@ -3829,7 +3831,7 @@ function openDayModal(trip){
   </div>`;
   document.body.appendChild(back);
   const close=()=>back.remove();
-  $('#dmClose',back).onclick=close; back.onclick=e=>{ if(e.target===back) close(); };
+  $('#dmClose',back).onclick=close; back.onclick=e=>{ if(e.target===back && _downOn===back) close(); };
   const rebindCities=()=>{
     back.querySelectorAll('[data-dmcity]').forEach(b=> b.onclick=()=>{
       const c=b.dataset.dmcity; if(picked.has(c)) picked.delete(c); else picked.add(c);
@@ -3907,7 +3909,7 @@ function openBranchModal(idx){
   </div>`;
   document.body.appendChild(back);
   const close=()=>back.remove();
-  $('#bmClose',back).onclick=close; back.onclick=e=>{ if(e.target===back) close(); };
+  $('#bmClose',back).onclick=close; back.onclick=e=>{ if(e.target===back && _downOn===back) close(); };
   // adresse choisie dans les suggestions : rue + ville remplies, position exacte gardée
   let pickedAddr=null;
   addressSuggest(back, $('#bmStreet',back), $('#bmHits',back), x=>{
@@ -4483,7 +4485,7 @@ async function openMorningPdf(id, alt){
   const onKey=e=>{ if(e.key==='Escape') close(); };
   document.addEventListener('keydown',onKey);
   $('#pdfClose',back).onclick=close;
-  back.onclick=e=>{ if(e.target===back) close(); };
+  back.onclick=e=>{ if(e.target===back && _downOn===back) close(); };
   const box=$('#pdfPages',back);
   try{
     const { data, error } = await sb.storage.from(alt ? alt.bucket : 'morning-pdf').createSignedUrl(d.pdf_path, 120);

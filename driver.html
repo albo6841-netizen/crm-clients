@@ -904,7 +904,8 @@ function sheet(title, body, onClose) {
   const close = () => { back.remove(); document.removeEventListener('keydown', onKey); if (onClose) onClose(); if (prev && prev.focus) try { prev.focus(); } catch (e) {} };
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
-  back.addEventListener('click', e => { if (e.target === back) close(); });
+  let downOn = null; back.addEventListener('pointerdown', e => { downOn = e.target; });
+  back.addEventListener('click', e => { if (e.target === back && downOn === back) close(); });   // sélection de texte relâchée sur le fond : ne ferme pas
   back.querySelector('[data-x]').onclick = close;
   setTimeout(() => { const f = back.querySelector('textarea,input,button.btn'); if (f && f.tagName !== 'BUTTON') f.focus(); }, 60);
   return { el: back, close, q: s => back.querySelector(s) };
