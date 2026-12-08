@@ -2213,7 +2213,7 @@ function newDayModal(kind){
   const picked=new Set(), extra=new Set(), unchecked=new Set();
   const okLabel=isDl?'יצירת מסלול משלוחים':'יצירת יום';
   const sh=trSheet(isDl?'מסלול משלוחים חדש':'תכנון יום חדש', `<p class="tr-muted" style="margin:8px 0 0">${isDl?'מסלול לנהג, נפרד מהמסלולים של הסוכן. מוסיפים את הלקוחות לפי שם.':'בוחרים ערים, ואפשר להוסיף גם לקוחות לפי שם.'}</p>
-    <label for="trDate">תאריך</label><input id="trDate" type="date" value="${todayStr()}">
+    <label for="trDate">תאריך</label><input id="trDate" type="date" value="${todayStr()}" min="${todayStr()}">
     <div${isDl?' hidden':''}><label>ערי הביקורים <span class="tr-muted" style="font-weight:400">· אפשר לבחור כמה ערים</span></label><div class="tr-chips" id="trCities"></div></div>${/* משלוחים : pas de villes, on ajoute les clients par nom */''}
     <label for="trFind">הוספת לקוח או סניף לפי שם</label>
     <input id="trFind" type="search" placeholder="מקלידים שם לקוח או סניף, מכל עיר" autocomplete="off" enterkeyhint="search">
@@ -2276,6 +2276,7 @@ function newDayModal(kind){
   draw();
   sh.q('[data-ok]').onclick=async()=>{
     const date=sh.q('#trDate').value; if(!date){ flash('יש לבחור תאריך'); return; }
+    if(date<todayStr()){ flash('התאריך שנבחר כבר עבר · בוחרים היום או תאריך עתידי'); sh.q('#trDate').focus(); return; }   // sinon il part dans « קודמים » et semble perdu
     const clients=finalClients();
     const prev=lastStartSettings(isDl?'delivery':'visit');
     const trip={ id:uid(), date, kind:isDl?'delivery':'visit', name: sh.q('#trName').value.trim() || autoName(clients),
