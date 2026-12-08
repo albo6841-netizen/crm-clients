@@ -132,6 +132,7 @@
   .u-sidefoot button,.u-mobfoot button{background:none;border:0;color:inherit;padding:0;font:600 12.5px Assistant,sans-serif;cursor:pointer;text-decoration:underline}
   .u-content{padding:34px 38px 80px;min-width:0}
   .u-mnav,.u-mtop,.u-scrim,.u-menuclose{display:none}
+  .u-rename{border:1px solid #d9e3d9;background:#fff;color:#0d4d4d;border-radius:10px;font-size:16px;width:36px;height:36px;vertical-align:middle;cursor:pointer;margin-inline-start:6px}
   /* dates toujours affichées jour/mois/année (le champ natif suit la langue du navigateur) */
   .dmy-wrap{position:relative;display:block}
   input.dmy{color:transparent} input.dmy::-webkit-datetime-edit{color:transparent}
@@ -1841,7 +1842,7 @@ function screenTrip(){
     </div>`; }).join('');
   return `<div class="tr-screen">
     <button class="u-back" data-nav="tasks">→ כל המסלולים</button>
-    ${uHeader(esc(dateLong(t.date)), esc(t.name||('יום '+fmtDate(t.date))), `<button class="u-btn ghost" data-t-settings aria-label="הגדרות המסלול">⚙ הגדרות</button>`)}
+    ${uHeader(esc(dateLong(t.date)), esc(t.name||('יום '+fmtDate(t.date)))+' <button class="u-rename" data-t-rename aria-label="שינוי שם המסלול" title="שינוי שם">✎</button>', `<button class="u-btn ghost" data-t-settings aria-label="הגדרות המסלול">⚙ הגדרות</button>`)}
     <div class="tr-row"><span class="tr-badge">${st.total?st.label:'ריק'}</span>
       <span class="tr-muted">${st.done} מתוך ${st.total} הושלמו${st.skipped?' · '+st.skipped+' נדחו':''}</span></div>
     <div class="tr-progress"><i style="width:${pct}%"></i></div>
@@ -2063,6 +2064,21 @@ function addStopSheet(){
     if(error){ console.error(error); flash('שגיאה בהוספה'); btn.disabled=false; return; }
     sh.close(); afterTourChange(isDl&&trip.publishedAt?'המשלוח נוסף לטיוטה · הנהג יראה אותו אחרי „פרסום עדכון לנהג”':'העצירה נוספה');
   };
+}
+// Nom de la tournée / journée : modifiable directement depuis le titre (✎)
+function renameTripSheet(){
+  const t=state.trips.find(x=>x.id===state.selTrip); if(!t) return;
+  const sh=trSheet('שינוי שם המסלול', `<label for="rnName">שם</label><input id="rnName" maxlength="80" value="${esc(t.name||'')}" placeholder="למשל: משלוחים נתניה" autocomplete="off">
+    <button class="tr-btn primary tr-full" style="margin-top:14px" data-ok>שמירה</button>`);
+  const inp=sh.q('#rnName'); setTimeout(()=>{ inp.focus(); inp.select(); },60);
+  const save=async()=>{ const v=inp.value.trim(); if(!v){ flash('יש לכתוב שם'); inp.focus(); return; }
+    if(v===t.name){ sh.close(); return; }
+    const btn=sh.q('[data-ok]'); btn.disabled=true;
+    const { error }=await sb.from('trips').update({ name:v }).eq('id',t.id);
+    if(error){ console.error(error); btn.disabled=false; flash('שגיאה בשמירה'); return; }
+    await loadTrips(); sh.close(); render(); flash('השם עודכן'); };
+  sh.q('[data-ok]').onclick=save;
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); save(); } });
 }
 function tourSettings(){
   const t=state.trips.find(x=>x.id===state.selTrip); if(!t) return;
@@ -2309,6 +2325,7 @@ function wireTour(){
   if(tt && tt.kind!=='delivery') wireDragSort($('#trList'), { plan:()=>Tour.orderStops(tripStops(tt.id)).map(s=>({ id:s.id, handled:Tour.isHandled(s), locked:0 })), drop:trApplyOrder });
   document.querySelectorAll('[data-t-reset]').forEach(b=> b.onclick=(e)=>{ e.stopPropagation(); resetStop(b.dataset.tReset); });
   const st=$('[data-t-settings]'); if(st) st.onclick=tourSettings;
+  const rn=$('[data-t-rename]'); if(rn) rn.onclick=renameTripSheet;
   const ad=$('[data-t-add]'); if(ad) ad.onclick=addStopSheet;
   const mp=$('[data-t-morepast]'); if(mp) mp.onclick=()=>{ state.tour.allPast=true; render(); };
   const mpd=$('[data-dl-morepast]'); if(mpd) mpd.onclick=()=>{ state.tour.allPastDl=true; render(); };   // tournées livreurs (même page)
@@ -2949,7 +2966,7 @@ function screenDeliveryTrip(t){
       return `<div class="dl-loadrow"><span>${k+1}. ${esc(stopName(s))}</span><b>${nd?(nd===1?'תעודה אחת':nd+' תעודות'):'אין תעודה'}</b></div>`; }).join('')}</section>` : '';
   return `<div class="tr-screen">
     <button class="u-back" data-nav="dlv">→ כל המשלוחים</button>
-    ${uHeader(esc(dateLong(t.date))+' · משלוח', esc(t.name||('יום '+fmtDate(t.date))),
+    ${uHeader(esc(dateLong(t.date))+' · משלוח', esc(t.name||('יום '+fmtDate(t.date)))+' <button class="u-rename" data-t-rename aria-label="שינוי שם המסלול" title="שינוי שם">✎</button>',
       `<span class="dl-headact">${t.driverId?`<button class="u-btn ghost" data-dl-linkpanel="${t.id}">${dlIc('link')}ניהול קישור</button>`:''}<button class="u-btn ghost" data-t-settings aria-label="הגדרות המסלול">⚙ הגדרות</button></span>`)}
     ${t.driverId?`<div class="dl-headchips"><span class="dl-chip ${pub?'ok':'draft'}">${dlIc('user')}${esc(d?d.name:'נהג')} · ${pub?(dr.v?'גרסה '+dr.v.version+(dr.dirty?' · יש טיוטה':''):'נשלח לנהג'):'טיוטה'}</span>${linkChip}</div>`:''}
     ${metrics}
