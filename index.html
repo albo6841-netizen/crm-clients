@@ -2213,7 +2213,7 @@ function newDayModal(kind){
   const picked=new Set(), extra=new Set(), unchecked=new Set();
   const okLabel=isDl?'יצירת מסלול משלוחים':'יצירת יום';
   const sh=trSheet(isDl?'מסלול משלוחים חדש':'תכנון יום חדש', `<p class="tr-muted" style="margin:8px 0 0">${isDl?'מסלול לנהג, נפרד מהמסלולים של הסוכן. מוסיפים את הלקוחות לפי שם.':'בוחרים ערים, ואפשר להוסיף גם לקוחות לפי שם.'}</p>
-    <label for="trDate">תאריך</label><input id="trDate" type="date" value="${todayStr()}" min="${todayStr()}">
+    <label for="trDate">תאריך</label><input id="trDate" type="date" value="${todayStr()}">
     <div${isDl?' hidden':''}><label>ערי הביקורים <span class="tr-muted" style="font-weight:400">· אפשר לבחור כמה ערים</span></label><div class="tr-chips" id="trCities"></div></div>${/* משלוחים : pas de villes, on ajoute les clients par nom */''}
     <label for="trFind">הוספת לקוח או סניף לפי שם</label>
     <input id="trFind" type="search" placeholder="מקלידים שם לקוח או סניף, מכל עיר" autocomplete="off" enterkeyhint="search">
@@ -2276,7 +2276,6 @@ function newDayModal(kind){
   draw();
   sh.q('[data-ok]').onclick=async()=>{
     const date=sh.q('#trDate').value; if(!date){ flash('יש לבחור תאריך'); return; }
-    if(date<todayStr()){ flash('התאריך שנבחר כבר עבר · בוחרים היום או תאריך עתידי'); sh.q('#trDate').focus(); return; }   // sinon il part dans « קודמים » et semble perdu
     const clients=finalClients();
     const prev=lastStartSettings(isDl?'delivery':'visit');
     const trip={ id:uid(), date, kind:isDl?'delivery':'visit', name: sh.q('#trName').value.trim() || autoName(clients),
@@ -2742,7 +2741,10 @@ function driverRoutesSection(){
   const today=todayStr(), trips=deliveryTrips();
   const todays=trips.filter(t=>t.date===today);
   const upcoming=trips.filter(t=>t.date&&t.date>today).sort((a,b)=>a.date<b.date?-1:1);
-  const past=trips.filter(t=>!t.date||t.date<today).sort((a,b)=>(a.date||'')<(b.date||'')?1:-1);
+  const pastAll=trips.filter(t=>!t.date||t.date<today).sort((a,b)=>(a.date||'')<(b.date||'')?1:-1);
+  // jours passés pas terminés (brouillon, ou des livraisons pas encore traitées) : en haut, sinon on croit la tournée perdue
+  const unfinished=t=>{ const pr=Delivery.progress(tripStops(t.id).filter(s=>!s.cancelledAt).map(dlRow)); return !t.publishedAt || !pr.total || pr.done<pr.total; };
+  const openPast=pastAll.filter(unfinished), past=pastAll.filter(t=>!unfinished(t));
   const nameOf=t=>esc(t.name||('משלוחים '+fmtDate(t.date)));
   const line=t=>{ const pr=Delivery.progress(tripStops(t.id).filter(s=>!s.cancelledAt).map(dlRow)), ls=Delivery.linkState(tripLink(t), t);
     return `${pr.total===1?'משלוח אחד':pr.total+' משלוחים'} · ${t.driverId?esc(driverName(t.driverId)):'ללא נהג'} · ${!t.publishedAt?'טיוטה':pr.done?pr.done+'/'+pr.total+' טופלו':'נשלח לנהג'}${pr.openProblems?` · <span class="u-late">${pr.openProblems} לטיפול</span>`:''}${ls==='active'?' · קישור פעיל':''}`; };
@@ -2757,6 +2759,7 @@ function driverRoutesSection(){
     <div class="u-dash">
       <div>${todays.length?todays.map(hero).join(''):`<div class="u-card u-empty" style="margin-top:0">אין משלוחים היום</div>`}</div>
       <div>
+        ${openPast.length?`<h2>פתוחים מימים קודמים <span class="u-badge">${openPast.length}</span></h2>${openPast.map(row).join('')}<div style="height:18px"></div>`:''}
         <h2>משלוחים מתוכננים</h2>
         ${upcoming.length?upcoming.map(row).join(''):`<div class="u-card u-empty" style="margin-top:0">אין משלוחים נוספים מתוכננים</div>`}
         ${past.length?`<p class="tr-muted" style="margin:22px 2px 6px">משלוחים קודמים</p>${pastShown.map(row).join('')}
