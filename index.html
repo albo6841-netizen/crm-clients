@@ -3532,7 +3532,7 @@ async function deliveryStopSheet(id){
   const h=sh.q('#dlHist'); if(h) h.innerHTML=(ev&&ev.length)?ev.map(eventLine).join(''):'אין עדיין שינויים.';
 }
 const EV_LABELS = { assigned:'שויך לנהג', reassigned:'הועבר לנהג אחר', unassigned:'בוטל השיוך לנהג', published:'נשלח לנהג', unpublished:'הוחזר לטיוטה',
-  notified:'הודעת SMS', signature:'נחתמה תעודה', link_created:'נוצר קישור לנהג', link_extended:'תוקף הקישור הוארך', link_revoked:'הקישור בוטל', status:'סטטוס', reopened:'נפתח מחדש', resolved:'הבעיה טופלה', proof:'התקבלה תמונה של תעודה', version:'פורסמה גרסה', stop_removed:'הוסרה בפרסום', stop_cancelled:'בוטלה בדחיפות' };
+  notified:'הודעת SMS', signature:'נחתמה תעודה', link_created:'נוצר קישור לנהג', link_extended:'תוקף הקישור הוארך', link_revoked:'הקישור בוטל', status:'סטטוס', reopened:'נפתח מחדש', resolved:'הבעיה טופלה', proof:'התקבלה תמונה של תעודה', version:'פורסמה גרסה', stop_removed:'הוסרה בפרסום', stop_cancelled:'בוטלה בדחיפות', note:'הערת משרד' };
 function eventLine(e){
   const viaL = e.via_link ? state.dlinks.find(l=>l.id===e.via_link) : null;
   const who = e.actor_kind==='link' ? 'דרך הקישור שניתן ל'+(viaL?driverName(viaL.driver_id):'נהג') : e.actor_kind==='driver'?'נהג מחובר':e.actor_kind==='staff'?'צוות':'מערכת';
@@ -3546,6 +3546,7 @@ function eventLine(e){
   if(e.kind==='status') what = Delivery.statusInfo(e.to_value).label;
   if(e.kind==='signature') what += ' · '+(e.to_value||'')+(e.note?' (מס׳ '+e.note+')':'');
   if(e.kind==='version') what='גרסה '+(e.to_value||'')+' פורסמה לנהג';
+  if(e.kind==='note' && e.note) what=e.note;
   if(e.kind==='stop_removed') what=(e.note||'עצירה')+' הוסרה מהמסלול (גרסה '+(e.to_value||'')+')';
   if(e.kind==='stop_cancelled') what='בוטלה בדחיפות'+(e.note?' · „'+e.note+'”':'');
   const task = e.task_id ? state.tasks.find(x=>x.id===e.task_id) : null;
