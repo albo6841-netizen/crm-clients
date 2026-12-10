@@ -1798,24 +1798,25 @@ function screenDriverRoutes(){
     ${paperSection()}
   </div>`;
 }
-// Livraisons faites : le bureau confirme avoir reçu du livreur la facture papier signée par le client (10/12/2026)
+// Toutes les livraisons (confirmées ou pas par le livreur) : le bureau coche la facture papier signée reçue (10/12/2026)
 function paperSection(){
   const dl=new Set(deliveryTrips().map(t=>t.id));
-  const done=state.tasks.filter(s=>dl.has(s.tripId) && !s.cancelledAt && (s.deliveryStatus==='delivered'||s.deliveryStatus==='partial'))
-    .sort((a,b)=>(b.deliveredAt||'').localeCompare(a.deliveredAt||''));
+  const tripOf=id=>state.trips.find(t=>t.id===id);
+  const done=state.tasks.filter(s=>dl.has(s.tripId) && !s.cancelledAt)
+    .sort((a,b)=>((tripOf(b.tripId)||{}).date||'').localeCompare((tripOf(a.tripId)||{}).date||'') || (a.position||0)-(b.position||0));
   const wait=done.filter(s=>!s.paperReceivedAt), got=done.filter(s=>s.paperReceivedAt);
   const tab=state.paperTab==='got'?'got':'wait', list=tab==='got'?got:wait, shown=state.paperAll?list:list.slice(0,30);
   const trip=id=>state.trips.find(t=>t.id===id);
-  const row=s=>{ const t=trip(s.tripId), pay=dlPayText(s);
+  const row=s=>{ const t=trip(s.tripId), pay=dlPayText(s), drv=s.deliveredBy||(t&&t.driverId);
     return `<div class="pp-row">
-      <button class="pp-main" data-dl-stop="${s.id}"><b>${esc(stopName(s))}</b>
-        <span class="tr-muted">${s.deliveredAt?esc(dlDateTime(s.deliveredAt))+' · ':''}${t?esc(t.name||''):''}${s.deliveredBy?' · '+esc(driverName(s.deliveredBy)):''}${s.deliveryStatus==='partial'?' · חלקי':''}${pay?' · 💰 '+esc(pay):''}</span></button>
+      <button class="pp-main" data-dl-stop="${s.id}"><span class="tr-row" style="justify-content:flex-start;gap:8px"><b>${esc(stopName(s))}</b>${dlChip(s.deliveryStatus||'pending')}</span>
+        <span class="tr-muted">${s.deliveredAt?esc(dlDateTime(s.deliveredAt)):(t&&t.date?fmtDate(t.date):'')} · ${t?esc(t.name||''):''}${drv?' · '+esc(driverName(drv)):''}${pay?' · 💰 '+esc(pay):''}</span></button>
       ${s.paperReceivedAt?`<button class="pp-btn on" data-paper="${s.id}" data-on="0" title="ביטול">✓ התקבלה · ${esc(dlDateTime(s.paperReceivedAt))}</button>`
         :`<button class="pp-btn" data-paper="${s.id}" data-on="1">קיבלתי את התעודה החתומה</button>`}
     </div>`; };
   return `<section class="tr-card pp-card" aria-label="תעודות חתומות מהנהגים">
     <div class="tr-row"><h3>📄 תעודות חתומות מהנהגים</h3></div>
-    <p class="tr-muted" style="margin:4px 0 10px">כל המשלוחים שנמסרו. מסמנים כשהנהג מסר לך את החשבונית החתומה של הלקוח.</p>
+    <p class="tr-muted" style="margin:4px 0 10px">כל המשלוחים, גם אלה שהנהג עוד לא אישר. מסמנים כשהנהג מסר לך את החשבונית החתומה של הלקוח.</p>
     <div class="u-filters"><button class="u-chip${tab==='wait'?' on':''}" data-papertab="wait">ממתינות · ${wait.length}</button><button class="u-chip${tab==='got'?' on':''}" data-papertab="got">התקבלו · ${got.length}</button></div>
     ${shown.length?shown.map(row).join(''):`<div class="u-empty">${tab==='wait'?'✓ כל התעודות התקבלו':'עוד לא סומנו תעודות'}</div>`}
     ${list.length>shown.length?`<button class="tr-btn ghost tr-full" data-paperall>הצג את כל ${list.length}</button>`:''}
