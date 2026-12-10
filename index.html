@@ -232,6 +232,10 @@
   .dl-more-box[open] summary{margin-bottom:12px}
   .dl-wa{display:flex;align-items:center;justify-content:center;text-decoration:none;background:#1f8f4e!important;color:#fff!important}
   .pp-card{margin-top:18px}
+  .pp-day{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 2px;padding:8px 12px;background:#f2f6f5;border-radius:10px;color:#0d4d4d}
+  .pp-count{font-size:13px;font-weight:700;color:#8a5a12;background:#fff7e6;border-radius:999px;padding:3px 10px}
+  .pp-count.full{color:#2c6b4f;background:#e6efee}
+  .pp-day+.pp-row{border-top:0}
   .pp-row{display:flex;align-items:center;gap:10px;border-top:1px solid #e3eae7;padding:10px 0;flex-wrap:wrap}
   .pp-main{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px;text-align:right;background:none;border:0;cursor:pointer;font:inherit;color:inherit;padding:0}
   .pp-btn{min-height:42px;border-radius:12px;border:1px solid #0d4d4d;background:#fff;color:#0d4d4d;font:700 14px Assistant,sans-serif;padding:0 14px;cursor:pointer}
@@ -1826,11 +1830,15 @@ function paperSection(){
       ${s.paperReceivedAt?`<button class="pp-btn on" data-paper="${s.id}" data-on="0" title="ביטול">✓ התקבלה · ${esc(dlDateTime(s.paperReceivedAt))}</button>`
         :`<button class="pp-btn" data-paper="${s.id}" data-on="1">קיבלתי את התעודה החתומה</button>`}
     </div>`; };
+  const dayOf=x=>((trip(x.tripId)||{}).date||'');
+  const groupByDay=items=>{ const days=[...new Set(items.map(dayOf))];
+    return days.map(d=>{ const all=done.filter(x=>dayOf(x)===d), ok=all.filter(x=>x.paperReceivedAt).length;
+      return `<div class="pp-day"><b>${d?esc(dateLong(d)):'ללא תאריך'}</b><span class="pp-count${ok===all.length?' full':''}">${ok}/${all.length} התקבלו</span></div>`+items.filter(x=>dayOf(x)===d).map(row).join(''); }).join(''); };
   return `<section class="tr-card pp-card" aria-label="תעודות חתומות מהנהגים">
     <div class="tr-row"><h3>📄 תעודות חתומות מהנהגים</h3></div>
     <p class="tr-muted" style="margin:4px 0 10px">כל המשלוחים, גם אלה שהנהג עוד לא אישר. מסמנים כשהנהג מסר לך את החשבונית החתומה של הלקוח.</p>
     <div class="u-filters"><button class="u-chip${tab==='wait'?' on':''}" data-papertab="wait">ממתינות · ${wait.length}</button><button class="u-chip${tab==='got'?' on':''}" data-papertab="got">התקבלו · ${got.length}</button></div>
-    ${shown.length?shown.map(row).join(''):`<div class="u-empty">${tab==='wait'?'✓ כל התעודות התקבלו':'עוד לא סומנו תעודות'}</div>`}
+    ${shown.length?groupByDay(shown):`<div class="u-empty">${tab==='wait'?'✓ כל התעודות התקבלו':'עוד לא סומנו תעודות'}</div>`}
     ${list.length>shown.length?`<button class="tr-btn ghost tr-full" data-paperall>הצג את כל ${list.length}</button>`:''}
   </section>`;
 }
