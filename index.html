@@ -1679,8 +1679,19 @@ function stopPhone(t){ const c=stopCustomer(t), b=stopBranch(t); return ((b&&b.p
 // Recherche par nom : sans tenir compte des guillemets, tirets ni espaces en trop
 function foldName(t){ return String(t||'').toLowerCase().replace(/["'״׳`\-–.,]/g,' ').replace(/\s+/g,' ').trim(); }
 // Lieux correspondant à la recherche ; recherche vide = tous les lieux (client puis ses magasins, par ordre alphabétique)
+// Noms Morning d'un client du CRM (souvent différents du nom dans le CRM) : même fiche Morning ou même ח.פ
+function morningNames(){
+  const tx=v=>String(v||'').replace(/D/g,'').replace(/^0+/,''), byTax=new Map(), byId=new Map();
+  for(const d of state.mdir||[]){ if(d.name){ byId.set(d.morning_id, d.name); const k=tx(d.tax_id); if(k) byTax.set(k, (byTax.get(k)||[]).concat(d.name)); } }
+  const out=new Map();
+  for(const s of state.stores){ const n=new Set([...(byTax.get(tx(s.taxId))||[]), ...(s.morningId&&byId.has(s.morningId)?[byId.get(s.morningId)]:[])]);
+    n.delete(s.name); if(n.size) out.set(s.id,[...n]); }
+  return out;
+}
 function searchPlaces(places, q){
-  const list = q ? places.filter(p=>foldName(p.store.name).includes(q)||foldName(p.branchName).includes(q)) : places.slice();
+  const digits=q.replace(/D/g,'');
+  const hit=p=>foldName(p.store.name).includes(q)||foldName(p.branchName).includes(q)||(p.mNames||[]).some(n=>foldName(n).includes(q))||(digits.length>=4&&String(p.store.taxId||'').replace(/D/g,'').includes(digits));
+  const list = q ? places.filter(hit) : places.slice();
   return list.sort((a,b)=>(q?(foldName(b.store.name).startsWith(q)-foldName(a.store.name).startsWith(q)):0)||a.store.name.localeCompare(b.store.name,'he')||(!!a.branchId-!!b.branchId)||a.name.localeCompare(b.name,'he'));
 }
 // La liste s'ouvre quand on appuie sur le champ, et se ferme quand on passe à un autre champ de la fenêtre
@@ -1724,12 +1735,13 @@ function addressSuggest(root, input, box, onChange, opts={}){
 }
 // Adresse complète d'un lieu, sur sa propre ligne dans les listes de recherche
 function placeAddrHtml(p){ const a=[(p.street||'').trim(),(p.city||'').trim()].filter(Boolean).join(', ');
-  return a ? `<span class="tr-addr">📍 ${esc(a)}</span>` : `<span class="tr-addr none">אין כתובת בכרטיס</span>`; }
+  const m=(p.mNames||[]).length?`<span class="tr-addr">במורנינג: ${esc(p.mNames.join(' · '))}</span>`:'';
+  return (a ? `<span class="tr-addr">📍 ${esc(a)}</span>` : `<span class="tr-addr none">אין כתובת בכרטיס</span>`)+m; }
 // Tous les lieux possibles d'un arrêt : chaque client (adresse principale) + chacune de ses succursales
 function allPlaces(){
-  const out=[];
+  const out=[], mn=morningNames();
   for(const s of state.stores){
-    out.push({ key:s.id, customerId:s.id, branchId:'', name:s.name||'', street:s.street||'', city:(s.city||'').trim(), store:s });
+    out.push({ key:s.id, customerId:s.id, branchId:'', name:s.name||'', street:s.street||'', city:(s.city||'').trim(), store:s, mNames:mn.get(s.id)||[] });
     for(const b of (s.branches||[])) if(b&&b.id) out.push({ key:s.id+':'+b.id, customerId:s.id, branchId:b.id, name:branchLabel(s,b), branchName:(b.name||'').trim(), street:b.street||'', city:(b.city||'').trim(), store:s });
   }
   return out;
