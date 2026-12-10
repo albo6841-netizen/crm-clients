@@ -231,6 +231,11 @@
   .dl-more-box summary{cursor:pointer;font-weight:700;color:#0d4d4d;min-height:32px}
   .dl-more-box[open] summary{margin-bottom:12px}
   .dl-wa{display:flex;align-items:center;justify-content:center;text-decoration:none;background:#1f8f4e!important;color:#fff!important}
+  .pp-card{margin-top:18px}
+  .pp-row{display:flex;align-items:center;gap:10px;border-top:1px solid #e3eae7;padding:10px 0;flex-wrap:wrap}
+  .pp-main{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px;text-align:right;background:none;border:0;cursor:pointer;font:inherit;color:inherit;padding:0}
+  .pp-btn{min-height:42px;border-radius:12px;border:1px solid #0d4d4d;background:#fff;color:#0d4d4d;font:700 14px Assistant,sans-serif;padding:0 14px;cursor:pointer}
+  .pp-btn.on{background:#e6efee;border-color:#c9dbd8;color:#2c6b4f}
   .dl-pay{background:#fff7e6;border:1px solid #efdcb8;border-radius:12px;padding:10px 12px;margin:8px 0;color:#5b4210}
   .zone-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .zone-tag{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font:800 17px Assistant,sans-serif;color:#fff}
@@ -572,7 +577,7 @@ function rowToTask(r){ return { id:r.id, title:r.title||'', type:r.type||'other'
   position:(r.position==null?null:r.position), skipped:!!r.skipped, skipReason:r.skip_reason||'', visitNote:r.visit_note||'', createdAt:r.created_at||'',
   deliveryStatus:r.delivery_status||'', deliveryNote:r.delivery_note||'', deliveredAt:r.delivered_at||'', deliveredBy:r.delivered_by||'', deliveryInstructions:r.delivery_instructions||'', problemResolvedAt:r.problem_resolved_at||'',
   branchId:r.branch_id||'', lockedPosition:r.locked_position||0, receiveUntil:r.receive_until||'', removalPending:!!r.removal_pending, cancelledAt:r.cancelled_at||'',
-  paymentMethod:r.payment_method||'', paymentAmount:r.payment_amount==null?null:+r.payment_amount, paymentPhoto:r.payment_photo||'' }; }
+  paymentMethod:r.payment_method||'', paymentAmount:r.payment_amount==null?null:+r.payment_amount, paymentPhoto:r.payment_photo||'', paperReceivedAt:r.paper_received_at||'' }; }
 // Paiement encaissé par le livreur (02/12/2026) : texte court, '' si pas de réponse
 function dlPayText(s){ const m=s.paymentMethod; return !m?'' : m==='none'?'ללא תשלום' : m==='cash'?'מזומן'+(s.paymentAmount?' '+money(s.paymentAmount):'') : 'צ׳ק'; }
 function taskToRow(t){ return { id:t.id, title:t.title, type:t.type||'other', customer_id:t.customerId||null, city:t.city||null, due_date:(t.dueDate&&t.dueDate.trim())?t.dueDate:null, done:!!t.done, done_at:t.done?(t.doneAt||new Date().toISOString()):null, trip_id:t.tripId||null,
@@ -694,7 +699,7 @@ const state = {
   returns: [], retAllClosed:false, isAdmin:false, mdir: [], mdirHidden:false,
   stores: [], tasks: [], trips: [], drivers: [], dproofs: [], ddocs: [], dnotes: [], dsigs: [], dlinks: [], linkUrls: {}, noAccess:null, mdocs: [], mclients: [], msync: null, mstate:'loading', merr:'', mloadedAt:null, moneyFilter:'open', moneyAll:false, moneyQuery:'', ledgerAll:false, selTrip:null, taskFilter:'open', taskModal:null,
   route: { date:'', startAddr:'', endAddr:'', tripId:'', startTime:'', computed:null, computing:false },
-  tour: { mode:'list', allPast:false, allPastDl:false },
+  tour: { mode:'list', allPast:false, allPastDl:false }, paperTab:'wait', paperAll:false,
   toast:''
 };
 let _map=null, _markers=[], _didFit=false, _routeMap=null, _tripMap=null;
@@ -1790,7 +1795,38 @@ function screenDriverRoutes(){
   return `<div class="tr-screen">
     ${uHeader('המסלולים של הנהגים','משלוחים','')}
     ${driverRoutesSection()}
+    ${paperSection()}
   </div>`;
+}
+// Livraisons faites : le bureau confirme avoir reçu du livreur la facture papier signée par le client (10/12/2026)
+function paperSection(){
+  const dl=new Set(deliveryTrips().map(t=>t.id));
+  const done=state.tasks.filter(s=>dl.has(s.tripId) && !s.cancelledAt && (s.deliveryStatus==='delivered'||s.deliveryStatus==='partial'))
+    .sort((a,b)=>(b.deliveredAt||'').localeCompare(a.deliveredAt||''));
+  const wait=done.filter(s=>!s.paperReceivedAt), got=done.filter(s=>s.paperReceivedAt);
+  const tab=state.paperTab==='got'?'got':'wait', list=tab==='got'?got:wait, shown=state.paperAll?list:list.slice(0,30);
+  const trip=id=>state.trips.find(t=>t.id===id);
+  const row=s=>{ const t=trip(s.tripId), pay=dlPayText(s);
+    return `<div class="pp-row">
+      <button class="pp-main" data-dl-stop="${s.id}"><b>${esc(stopName(s))}</b>
+        <span class="tr-muted">${s.deliveredAt?esc(dlDateTime(s.deliveredAt))+' · ':''}${t?esc(t.name||''):''}${s.deliveredBy?' · '+esc(driverName(s.deliveredBy)):''}${s.deliveryStatus==='partial'?' · חלקי':''}${pay?' · 💰 '+esc(pay):''}</span></button>
+      ${s.paperReceivedAt?`<button class="pp-btn on" data-paper="${s.id}" data-on="0" title="ביטול">✓ התקבלה · ${esc(dlDateTime(s.paperReceivedAt))}</button>`
+        :`<button class="pp-btn" data-paper="${s.id}" data-on="1">קיבלתי את התעודה החתומה</button>`}
+    </div>`; };
+  return `<section class="tr-card pp-card" aria-label="תעודות חתומות מהנהגים">
+    <div class="tr-row"><h3>📄 תעודות חתומות מהנהגים</h3></div>
+    <p class="tr-muted" style="margin:4px 0 10px">כל המשלוחים שנמסרו. מסמנים כשהנהג מסר לך את החשבונית החתומה של הלקוח.</p>
+    <div class="u-filters"><button class="u-chip${tab==='wait'?' on':''}" data-papertab="wait">ממתינות · ${wait.length}</button><button class="u-chip${tab==='got'?' on':''}" data-papertab="got">התקבלו · ${got.length}</button></div>
+    ${shown.length?shown.map(row).join(''):`<div class="u-empty">${tab==='wait'?'✓ כל התעודות התקבלו':'עוד לא סומנו תעודות'}</div>`}
+    ${list.length>shown.length?`<button class="tr-btn ghost tr-full" data-paperall>הצג את כל ${list.length}</button>`:''}
+  </section>`;
+}
+async function setPaper(btn, id, on){
+  const s=state.tasks.find(x=>x.id===id); if(!s) return;
+  btn.disabled=true;
+  const r=await dbWrite(sb.from('tasks').update(on?{ paper_received_at:new Date().toISOString(), paper_received_by:meId() }:{ paper_received_at:null, paper_received_by:null }).eq('id',id));
+  if(!r.ok){ console.error(r.error); btn.disabled=false; flash('לא נשמר · אפשר לנסות שוב'); return; }
+  s.paperReceivedAt=on?new Date().toISOString():''; render(); flash(on?'סומן: התעודה החתומה התקבלה':'הסימון בוטל');
 }
 function openTripView(id){
   state.tab='trip'; state.selTrip=id; state.tour.mode='list';
@@ -4223,6 +4259,9 @@ function wire(){
   // מורנינג (administrateur) : clients Morning absents du CRM
   all('[data-mdir-add]', b=> b.onclick=()=>mdirAdd(b.dataset.mdirAdd));
   all('[data-mdir-link]', b=> b.onclick=()=>mdirLink(b.dataset.mdirLink, b.dataset.store));
+  all('[data-paper]', b=> b.onclick=()=>setPaper(b, b.dataset.paper, b.dataset.on==='1'));
+  all('[data-papertab]', b=> b.onclick=()=>{ state.paperTab=b.dataset.papertab; state.paperAll=false; render(); });
+  all('[data-paperall]', b=> b.onclick=()=>{ state.paperAll=true; render(); });
   all('[data-share]', b=> b.onclick=e=>{ e.stopPropagation(); shareClient(b, b.dataset.share, b.dataset.on==='1'); });
   all('[data-mdir-hide]', b=> b.onclick=()=>{ b.disabled=true; mdirSetHidden(b.dataset.mdirHide, true); });
   all('[data-mdir-unhide]', b=> b.onclick=()=>{ b.disabled=true; mdirSetHidden(b.dataset.mdirUnhide, false); });
