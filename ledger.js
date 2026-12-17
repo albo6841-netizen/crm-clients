@@ -129,6 +129,15 @@
       .sort((a, b) => String(a.doc_date || '').localeCompare(String(b.doc_date || '')));
   }
 
+  // Avoirs que Morning ne relie à aucune facture (linked_ids = [] ; null = lien inconnu, on ne l'affiche pas).
+  // Ils comptent dans le solde Morning mais ne baissent le reste d'aucune facture. Un avoir annulé ne compte pas.
+  function unlinkedCredits(docs) {
+    return docs
+      .filter(d => d.type === 330 && d.status !== 4 && Array.isArray(d.linked_ids) && d.linked_ids.length === 0)
+      .slice()
+      .sort((a, b) => String(a.doc_date || '').localeCompare(String(b.doc_date || '')));
+  }
+
   // Relie chaque fiche Morning à la fiche CRM qui a le même ח.פ.
   // Un ח.פ présent dans plusieurs fiches CRM = conflit : rien n'est relié pour ce ח.פ.
   function matchClients(customers, morningClients) {
@@ -181,7 +190,7 @@
     })).filter(l => l.name);
   }
 
-  const api = { incomeLines, SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, matchClients, docToRow, r2 };
+  const api = { incomeLines, SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, unlinkedCredits, matchClients, docToRow, r2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ledger = api;
 })(typeof self !== 'undefined' ? self : this);

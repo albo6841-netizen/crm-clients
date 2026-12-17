@@ -1367,14 +1367,19 @@ function linkWhy(s){
     : 'הח.פ לא נמצא במורנינג (או שעוד לא בוצע עדכון)';
 }
 // Le solde du client : ce qui reste à payer sur ses factures ouvertes, et le retard
+function ucLine(docs){
+  const { uc, sum, after }=unlinkedCreditTotals(docs);
+  if(!uc.length) return '';
+  return `<div class="u-muted" style="margin-top:4px">${uc.length===1?'זיכוי לא משויך':uc.length+' זיכויים לא משויכים'} −${money(sum)} · ${after>=0?'אחרי הזיכויים '+money(after):'זיכוי לטובת הלקוח '+money(-after)}</div>`;
+}
 function balanceBox(s){
   if(!mReady()) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>—</strong><div class="u-muted">${mNA()} · זה לא אומר שאין חוב</div></div>`;
   if(!customerLinks(s.id).length) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>—</strong><div class="u-muted">${linkWhy(s)}</div></div>`;
   const docs=customerDocs(s.id), d=todayStr(), due=Ledger.openDebt(docs);
-  if(due<1) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>אין חוב</strong><div class="u-muted">אין חשבוניות פתוחות</div></div>`;
+  if(due<1) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>אין חוב</strong><div class="u-muted">אין חשבוניות פתוחות</div>${ucLine(docs)}</div>`;
   const late=Ledger.maxDaysLate(docs,d), od=Ledger.overdueDebt(docs,d), n=Ledger.openInvoices(docs).length;
   return `<div class="u-balance"><span class="u-muted">יתרה פתוחה · ${n===1?'חשבונית אחת':n+' חשבוניות'}</span><strong>${money(due)}</strong>
-    <div class="u-muted">${late>0?`<span class="u-late">${late} ימים בפיגור</span>${od<due-0.5?' · '+money(od)+' מתוכם בפיגור':''}`:'אין יתרה בפיגור'}</div></div>`;
+    <div class="u-muted">${late>0?`<span class="u-late">${late} ימים בפיגור</span>${od<due-0.5?' · '+money(od)+' מתוכם בפיגור':''}`:'אין יתרה בפיגור'}</div>${ucLine(docs)}</div>`;
 }
 function screenProfile(){
   const s=state.stores.find(x=>x.id===state.sel);
@@ -1432,6 +1437,7 @@ function profileAccount(s){
     ${balanceBox(s)}
     <div class="u-card"><h2>מסמכים פתוחים${open.length?' · '+open.length:''}</h2>
       ${open.length?open.map(d=>invRow(d)).join(''):'<div class="u-empty">אין חשבוניות פתוחות</div>'}
+      ${unlinkedCreditsBlock(docs)}
       <div class="u-help">ביקור אינו משנה יתרה. הנתונים מגיעים ממורנינג; תשלום שלא שויך לחשבונית מוצג בנפרד ואינו מנוכה.</div></div>
     <div class="u-card"><h2>תשלומים לא משויכים${unl.length?' · '+unl.length:''}</h2>
       ${unl.length?`<p class="u-muted" style="margin:0">הקבלה פתוחה במורנינג — משייכים אותה לחשבונית במורנינג כדי שהחשבונית תיסגר</p>${unl.map(unlinkedRow).join('')}`:'<p class="u-muted" style="margin:0">אין תשלומים לא משויכים</p>'}</div>
@@ -4556,6 +4562,22 @@ function invRow(d, withClient){
   </div>`;
 }
 // Reçu encore ouvert dans Morning = paiement pas rattaché à une facture (à relier dans Morning)
+// Avoirs que Morning ne relie à aucune facture : affichés sous les factures ouvertes, avec le reste après ces avoirs.
+// Le solde des factures ouvertes (openDebt) ne change pas : on montre en plus ce qui reste une fois ces avoirs déduits.
+function unlinkedCreditTotals(docs){
+  const uc=Ledger.unlinkedCredits(docs), sum=Ledger.r2(uc.reduce((t,c)=>t+(Number(c.amount)||0),0));
+  return { uc, sum, after: Ledger.r2(Ledger.openDebt(docs)-sum) };
+}
+function unlinkedCreditsBlock(docs){
+  const { uc, after }=unlinkedCreditTotals(docs);
+  if(!uc.length) return '';
+  return `<h3 style="margin:18px 0 4px">זיכויים שלא שויכו לחשבונית · ${uc.length}</h3>
+    <p class="u-muted" style="margin:0">במורנינג הזיכוי לא משויך לאף חשבונית, ולכן הוא לא מוריד את היתרה של חשבונית מסוימת</p>
+    ${uc.map(c=>`<div class="u-credit"><span class="u-pill" style="background:#e4f4ec;color:#1f7a5c">זיכוי</span><span>${esc(c.number||'')} · ${fmtFullDate(c.doc_date)}</span>
+      <b class="u-credit-amt"><bdi class="money">−${moneyTxt(c.amount)}</bdi></b>${pdfLink(c)}</div>`).join('')}
+    <div class="u-row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--c-line,#e4eae0)"><b>${after>=0?'נשאר לתשלום אחרי הזיכויים':'זיכוי לטובת הלקוח'}</b>
+      <b style="color:${after>0.009?'#b4462f':'#1f7a5c'}"><bdi class="money">${moneyTxt(Math.abs(after))}</bdi></b></div>`;
+}
 function unlinkedRow(d){
   return `<div class="u-inv u-row" style="align-items:flex-start">
     <div class="u-grow"><h3>קבלה ${esc(d.number||'')}</h3><div class="u-muted">${fmtFullDate(d.doc_date)}</div></div>

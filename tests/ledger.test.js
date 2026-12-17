@@ -308,3 +308,15 @@ test('baisse d\'une facture : un avoir plus grand que la baisse (avoir sur plusi
   assert.equal(r.credited, 100);
   assert.equal(r.paid, 0);
 });
+
+test('avoirs non reliés : seulement linked_ids vide, sans les annulés ni les liens inconnus', () => {
+  const docs = [
+    { morning_id: 'f1', type: 305, amount: 2183.93, status: 0 },
+    { morning_id: 'a1', type: 330, amount: 645.7, status: 3, linked_ids: ['f1'], doc_date: '2026-12-16' },
+    { morning_id: 'a2', type: 330, amount: 592.89, status: 1, linked_ids: [], doc_date: '2026-09-08' },
+    { morning_id: 'a3', type: 330, amount: 10, status: 4, linked_ids: [], doc_date: '2026-09-01' },
+    { morning_id: 'a4', type: 330, amount: 20, status: 1, linked_ids: null, doc_date: '2026-08-01' },
+    { morning_id: 'a5', type: 330, amount: 30, status: 1, linked_ids: [], doc_date: '2026-01-01' },
+  ];
+  assert.deepEqual(L.unlinkedCredits(docs).map(d => d.morning_id), ['a5', 'a2']);
+});
