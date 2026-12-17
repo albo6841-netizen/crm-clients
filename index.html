@@ -754,9 +754,9 @@ function daysAgo(d){ if(!d) return 0; const t=new Date(d+'T00:00:00'), n=new Dat
 function sinceLabel(iso){ if(!iso) return ''; const m=Math.round((Date.now()-Date.parse(iso))/60000); if(m<1) return 'עכשיו'; if(m<60) return 'לפני '+m+' דק׳'; const h=Math.round(m/60); if(h<24) return 'לפני '+h+' שע׳'; return 'לפני '+Math.round(h/24)+' ימים'; }
 function customerDocs(cid){ return (state.docsBy && state.docsBy.get(cid)) || []; }
 function customerLinks(cid){ return state.mclients.filter(c=>c.customer_id===cid); }
-// Dette affichée = ce qui reste à payer sur les factures OUVERTES dans Morning
-// (pas de facture ouverte = pas de dette, même si Morning garde un solde comptable)
-function debtDue(cid){ return Ledger.openDebt(customerDocs(cid)); }
+// Dette affichée = ce qui reste à payer sur les factures OUVERTES dans Morning,
+// moins les avoirs que Morning ne relie à aucune facture (Ledger.netDue)
+function debtDue(cid){ return Ledger.netDue(customerDocs(cid)); }
 function oldestOpenDate(cid){
   const o=Ledger.openInvoices(customerDocs(cid));
   return o.length ? (o[0].doc_date||'') : '';
@@ -1380,16 +1380,16 @@ function linkWhy(s){
 }
 // Le solde du client : ce qui reste à payer sur ses factures ouvertes, et le retard
 function ucLine(docs){
-  const { uc, sum, after }=unlinkedCreditTotals(docs);
+  const { uc, sum }=unlinkedCreditTotals(docs);
   if(!uc.length) return '';
-  return `<div class="u-muted" style="margin-top:4px">${uc.length===1?'זיכוי לא משויך':uc.length+' זיכויים לא משויכים'} −${money(sum)} · ${after>=0?'אחרי הזיכויים '+money(after):'זיכוי לטובת הלקוח '+money(-after)}</div>`;
+  return `<div class="u-muted" style="margin-top:4px">חשבוניות פתוחות ${money(Ledger.openDebt(docs))} · ${uc.length===1?'זיכוי לא משויך':uc.length+' זיכויים לא משויכים'} −${money(sum)}</div>`;
 }
 function balanceBox(s){
   if(!mReady()) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>—</strong><div class="u-muted">${mNA()} · זה לא אומר שאין חוב</div></div>`;
   if(!customerLinks(s.id).length) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>—</strong><div class="u-muted">${linkWhy(s)}</div></div>`;
-  const docs=customerDocs(s.id), d=todayStr(), due=Ledger.openDebt(docs);
-  if(due<1) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>אין חוב</strong><div class="u-muted">אין חשבוניות פתוחות</div>${ucLine(docs)}</div>`;
-  const late=Ledger.maxDaysLate(docs,d), od=Ledger.overdueDebt(docs,d), n=Ledger.openInvoices(docs).length;
+  const docs=customerDocs(s.id), d=todayStr(), due=Ledger.netDue(docs), n=Ledger.openInvoices(docs).length;
+  if(due<1) return `<div class="u-balance clear"><span class="u-muted">יתרה פתוחה</span><strong>${due<=-1?'זיכוי לטובת הלקוח':'אין חוב'}</strong><div class="u-muted">${due<=-1?money(-due):n?'החשבוניות הפתוחות מכוסות בזיכויים':'אין חשבוניות פתוחות'}</div>${ucLine(docs)}</div>`;
+  const late=Ledger.maxDaysLate(docs,d), od=Math.min(Ledger.overdueDebt(docs,d),due);
   return `<div class="u-balance"><span class="u-muted">יתרה פתוחה · ${n===1?'חשבונית אחת':n+' חשבוניות'}</span><strong>${money(due)}</strong>
     <div class="u-muted">${late>0?`<span class="u-late">${late} ימים בפיגור</span>${od<due-0.5?' · '+money(od)+' מתוכם בפיגור':''}`:'אין יתרה בפיגור'}</div>${ucLine(docs)}</div>`;
 }
@@ -4653,7 +4653,7 @@ function invRow(d, withClient){
 }
 // Reçu encore ouvert dans Morning = paiement pas rattaché à une facture (à relier dans Morning)
 // Avoirs que Morning ne relie à aucune facture : affichés sous les factures ouvertes, avec le reste après ces avoirs.
-// Le solde des factures ouvertes (openDebt) ne change pas : on montre en plus ce qui reste une fois ces avoirs déduits.
+// Le total affiché partout (Ledger.netDue) déduit ces avoirs ; ici on montre le détail.
 function unlinkedCreditTotals(docs){
   const uc=Ledger.unlinkedCredits(docs), sum=Ledger.r2(uc.reduce((t,c)=>t+(Number(c.amount)||0),0));
   return { uc, sum, after: Ledger.r2(Ledger.openDebt(docs)-sum) };
@@ -4812,7 +4812,7 @@ function refreshMoneyViews(){
    ========================================================================== */
 function debtorRows(){
   const d=todayStr();
-  return state.stores.map(c=>{ const docs=customerDocs(c.id); return { c, due:Ledger.openDebt(docs), od:Ledger.overdueDebt(docs,d) }; })
+  return state.stores.map(c=>{ const docs=customerDocs(c.id), due=Ledger.netDue(docs); return { c, due, od:Math.max(0,Math.min(Ledger.overdueDebt(docs,d),due)) }; })
     .filter(x=>x.due>0);
 }
 function screenMoney(){

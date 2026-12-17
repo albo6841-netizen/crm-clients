@@ -138,6 +138,12 @@
       .sort((a, b) => String(a.doc_date || '').localeCompare(String(b.doc_date || '')));
   }
 
+  // Total réellement dû : reste des factures ouvertes moins les avoirs que Morning ne relie à aucune facture.
+  // Négatif = avoir en faveur du client.
+  function netDue(docs) {
+    return r2(openDebt(docs) - unlinkedCredits(docs).reduce((s, c) => s + (Number(c.amount) || 0), 0));
+  }
+
   // Relie chaque fiche Morning à la fiche CRM qui a le même ח.פ.
   // Un ח.פ présent dans plusieurs fiches CRM = conflit : rien n'est relié pour ce ח.פ.
   function matchClients(customers, morningClients) {
@@ -190,7 +196,7 @@
     })).filter(l => l.name);
   }
 
-  const api = { incomeLines, SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, unlinkedCredits, matchClients, docToRow, r2 };
+  const api = { incomeLines, SYNC_TYPES, INVOICE_TYPES, normTax, balance, isSettled, docStatus, ledger, openInvoices, creditsOf, reductionOf, openDebt, daysLate, overdueDebt, maxDaysLate, unlinkedPayments, unlinkedCredits, netDue, matchClients, docToRow, r2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ledger = api;
 })(typeof self !== 'undefined' ? self : this);

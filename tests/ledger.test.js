@@ -320,3 +320,14 @@ test('avoirs non reliés : seulement linked_ids vide, sans les annulés ni les l
   ];
   assert.deepEqual(L.unlinkedCredits(docs).map(d => d.morning_id), ['a5', 'a2']);
 });
+
+test('total dû : factures ouvertes moins avoirs non reliés (cas B12 : 1538.23 − 592.89)', () => {
+  const docs = [
+    { morning_id: 'f', type: 305, amount: 2183.93, amount_opened: 1538.23, status: 0 },
+    { morning_id: 'a1', type: 330, amount: 645.7, status: 3, linked_ids: ['f'] },
+    { morning_id: 'a2', type: 330, amount: 592.89, status: 1, linked_ids: [] },
+  ];
+  assert.equal(L.openDebt(docs), 1538.23);
+  assert.equal(L.netDue(docs), 945.34);
+  assert.equal(L.netDue([{ morning_id: 'x', type: 330, amount: 50, status: 1, linked_ids: [] }]), -50);
+});
